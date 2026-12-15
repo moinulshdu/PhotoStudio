@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Photo Studio</title>
+<meta name="description" content="Photo Studio: a focused photo editor for DSLR, astrophotography, landscape, family and scientific images.">
+<meta name="theme-color" content="#151619">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Photo Studio">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <button id="menuBtn" class="iconbtn" aria-label="Menu"></button>
+    <img class="logo" src="icons/icon-192.png" alt="">
+    <nav id="menubar"></nav>
+    <div id="fileTitle" class="title">Photo Studio</div>
+    <div class="spacer"></div>
+    <button id="undoBtn" class="iconbtn" title="Undo" aria-label="Undo"></button>
+    <button id="redoBtn" class="iconbtn" title="Redo" aria-label="Redo"></button>
+    <button id="compareBtn" class="iconbtn" title="Press and hold to compare with the original" aria-label="Compare"></button>
+    <button id="exportBtn" class="btn primary">Export</button>
+  </header>
+  <main id="main">
+    <div id="viewport">
+      <canvas id="gl"></canvas>
+      <canvas id="overlay"></canvas>
+      <div id="hist" class="hist"><canvas id="histcv"></canvas><i id="clipLo" class="clip lo" title="Shadows clipped"></i><i id="clipHi" class="clip hi" title="Highlights clipped"></i></div>
+      <div id="welcome">
+        <img src="icons/icon-192.png" width="88" height="88" alt="">
+        <h1>Photo Studio</h1>
+        <p class="tag">DSLR · Astro · Landscape · Family · Science</p>
+        <button id="openBig" class="btn primary big">Open photo</button>
+        <p class="muted">or drop a file here</p>
+        <p class="formats">JPEG · Sony ARW &amp; other RAW · TIFF 8/16/32-bit · PNG · FITS · HEIC</p>
+        <button id="quickBtn" class="linkbtn">Quick start</button>
+        <p class="privacy">🔒 Your photos stay on this device.</p>
+      </div>
+      <div id="toast"></div>
+    </div>
+    <aside id="panel">
+      <div id="tabBody"></div>
+      <div id="tabs"></div>
+    </aside>
+  </main>
+</div>
+<div id="modal"></div>
+<div id="busy"><div class="busy-box"><div class="spinner"></div><div class="busy-msg">Working…</div><div class="busy-bar"><i></i></div></div></div>
+<div id="nightA"></div><div id="nightB"></div>
+<input type="file" id="fileInput" accept="image/*,.arw,.ARW,.srf,.sr2,.dng,.DNG,.nef,.NEF,.cr2,.CR2,.cr3,.CR3,.raf,.RAF,.orf,.ORF,.rw2,.RW2,.pef,.srw,.tif,.tiff,.TIF,.TIFF,.fits,.fit,.fts,.FITS,.FIT,.heic,.HEIC,.heif,.HEIF,.json" hidden>
+<input type="file" id="editInput" accept=".json,application/json" hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

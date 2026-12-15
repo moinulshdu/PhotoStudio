@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+# Release downloads are attached to GitHub Releases, not committed
+*.zip
