@@ -15,6 +15,9 @@ A focused photo editor for post-processing camera photos: **astrophotography**, 
 - **Masks**: AI Subject, Brush (paint/erase), Linear, Radial, Color range, Luminance range, Stars only, Background only; combine with Add / Subtract / Intersect.
 - **Astro**: GIMP-style Levels per channel, auto-stretch, arcsinh and generalized hyperbolic stretch, gradient removal, background neutralization, SCNR green removal, star reduction, hot pixel removal.
 - **Science**: pixel inspector, channel view, false-color maps, scale bar and measuring, grid, integrity summary, edit report.
+- **Markup**: pen, marker, lines, arrows, shapes, speech bubbles, text, and signatures (draw, type or upload).
+- **Layers**: put another image on top; move, resize, rotate, set opacity, crop it to a shape or a hand-drawn outline, and edit it separately.
+- **Phone layout like iPhone Photos**: one bottom bar with pinned tools, round value dials and a ruler slider.
 - **Favorites** tab, red **Night mode**, histogram and clipping warnings.
 - **Export**: JPEG, 16-bit TIFF, PNG; resize; keep or remove camera data and GPS; watermark; burned-in scale bar.
 - **Private**: everything runs on your device. Photos are never uploaded.

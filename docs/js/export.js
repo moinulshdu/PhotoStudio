@@ -16,7 +16,7 @@ export async function exportImage(engine, U, G, opts, progress = () => {}) {
   const float = opts.format === 'tiff16' && engine.floatRT;
   const tileW = Math.min(W, 2048), band = Math.min(H, 256);
   const view = { outW: G.outW, outH: G.outH, scale, invS: G.rotS[2] };
-  let jpegBuf = null, strips = [], stripCounts = [], tiffOffset = 8;
+  let jpegBuf = null, strips = [], stripCounts = [], tiffOffset = 8, bandCv = null;
   if (opts.format !== 'tiff16') jpegBuf = new Uint8Array(W * H * 4);
   for (let y0 = 0; y0 < H; y0 += band) {
     const bh = Math.min(band, H - y0);
@@ -25,6 +25,13 @@ export async function exportImage(engine, U, G, opts, progress = () => {}) {
       const tw = Math.min(tileW, W - x0);
       const px = engine.renderToArray(U, { ...view, w: tw, h: bh, offX: -x0, offY: -y0 }, float);
       for (let r = 0; r < bh; r++) bandBuf.set(px.subarray(r * tw * 4, (r + 1) * tw * 4), (r * W + x0) * 4);
+    }
+    if (opts.bandDraw) {
+      if (!bandCv || bandCv.width !== W || bandCv.height !== bh) { bandCv = document.createElement('canvas'); bandCv.width = W; bandCv.height = bh; }
+      const g = bandCv.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, bh);
+      g.save(); g.translate(0, -y0); opts.bandDraw(g, W, H); g.restore();
+      composite(bandBuf, W, y0, bh, { data: g.getImageData(0, 0, W, bh).data, x: 0, y: y0, w: W, h: bh }, float);
     }
     if (opts.overlays) for (const ov of opts.overlays) composite(bandBuf, W, y0, bh, ov, float);
     if (jpegBuf) jpegBuf.set(bandBuf, y0 * W * 4);

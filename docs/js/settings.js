@@ -1,5 +1,5 @@
 // Edit settings: defaults, slider definitions, filters and built-in presets.
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.1.0';
 
 const lv = () => ({ lo: 0, hi: 1, gamma: 1, olo: 0, ohi: 1 });
 const curve = () => [[0, 0], [1, 1]];
@@ -28,6 +28,8 @@ export function defaultSettings() {
     masks: [],
     heal: [],
     science: { cmap: 'none', scale: null },
+    markup: [],
+    layers: [],
     encoding: null,
   };
 }
@@ -113,7 +115,7 @@ export const clone = (o) => JSON.parse(JSON.stringify(o));
 // Groups used by Copy/Paste edits and presets
 export const GROUPS = {
   light: 'Light', color: 'Color', effects: 'Effects', detail: 'Detail', hsl: 'Color mixer', grade: 'Color grading',
-  curves: 'Curves', levels: 'Levels', astro: 'Astro', lens: 'Lens', filter: 'Filter', auto: 'Auto', geometry: 'Crop & rotate', masks: 'Masks',
+  curves: 'Curves', levels: 'Levels', astro: 'Astro', lens: 'Lens', filter: 'Filter', auto: 'Auto', geometry: 'Crop & rotate', masks: 'Masks', markup: 'Markup',
 };
 
 // Built-in presets (values are slider units)

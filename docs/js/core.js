@@ -36,6 +36,9 @@ export const A = {
   isDesktopApp: false,
 };
 
+let _registerLayer = null;
+export function setLayerRegistrar(fn) { _registerLayer = fn; }
+function registerLayer(id, c) { _registerLayer?.(id, c); }
 export function on(ev, fn) { (A.listeners[ev] ||= []).push(fn); }
 export function emit(ev, ...a) { for (const fn of A.listeners[ev] || []) fn(...a); }
 
@@ -80,6 +83,7 @@ export function setImage(img) {
   A.hist = []; A.hi = -1; A.pendingBits = []; A.snapshots = [];
   A.view = { scale: null, cx: 0, cy: 0 };
   A._lutKey = null;
+  A.layerImg = {}; A.selLayer = null; A.selMark = null;
   commit(true);
   emit('image');
   requestRender();
@@ -362,7 +366,9 @@ export async function bitsToBlobs() {
 }
 async function saveEdit() {
   const key = editKey(); if (!key) return;
-  const rec = { settings: A.S, snapshots: A.snapshots, bits: await bitsToBlobs(), time: Date.now(), version: APP_VERSION, mr: [A.engine.MRw, A.engine.MRh] };
+  const layerBlobs = {};
+  for (const L of A.S.layers) { const li = A.layerImg?.[L.id]; if (!li) continue; li.blob ??= await new Promise((r) => li.full.toBlob(r, 'image/png')); layerBlobs[L.id] = li.blob; }
+  const rec = { settings: A.S, snapshots: A.snapshots, bits: await bitsToBlobs(), layerBlobs, time: Date.now(), version: APP_VERSION, mr: [A.engine.MRw, A.engine.MRh] };
   await idb('readwrite', (st) => st.put(rec, key));
 }
 export async function restoreEdit(rec = null) {
@@ -377,6 +383,9 @@ export async function restoreEdit(rec = null) {
         const b = maskBits(id);
         for (const [k, blob] of Object.entries(layers)) b[k] = await pngToGray(blob, A.engine.MRw, A.engine.MRh);
       }
+    }
+    for (const [id, blob] of Object.entries(rec.layerBlobs || {})) {
+      try { const bmp = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); registerLayer(id, c); A.layerImg[id].blob = blob; } catch (e) { console.warn('layer restore', e); }
     }
     A.S = ns;
     if (ns.heal.length) A.healer.sync(ns.heal, ns.heal);

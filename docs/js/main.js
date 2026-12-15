@@ -5,6 +5,7 @@ import { TABS, buildTab, toggleAuto } from './panels.js';
 import { el, icon, toast, modal } from './ui.js';
 import * as D from './dialogs.js';
 import { APP_VERSION } from './settings.js';
+import { initDock, render as renderDock, isPhone, openDockTab } from './dock.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,13 +15,14 @@ function start() {
   initInteraction($('overlay'));
   buildTopbar();
   buildTabs();
+  initDock();
   buildMenus();
   bindFiles();
   bindKeys();
   on('refresh', refreshPanel);
   on('settings', () => { refreshPanel(); updateButtons(); });
   on('history', () => { updateButtons(); clearTimeout(lvT); lvT = setTimeout(() => A._lvReload?.(), 350); });
-  on('tab', (t) => selectTab(t));
+  on('tab', (t) => { if (isPhone()) openDockTab(t === 'light' && A.tab === 'crop' ? 'crop' : t, t === 'masks' ? A.selMask : null); else selectTab(t); });
   on('dialog', (d) => { if (d === 'presets') D.presetsDialog(); if (d === 'report') D.saveBlob(new Blob([D.editReport()], { type: 'text/plain' }), (A.img?.name || 'photo').replace(/\.[^.]+$/, '') + '-edit-report.txt'); });
   on('image', () => {
     $('welcome').classList.add('hidden');
@@ -29,7 +31,8 @@ function start() {
     refreshPanel(); updateButtons();
   });
   on('histogram', drawHist);
-  selectTab(localStorage.getItem('ps.tab') || 'light');
+  applyLayout(true);
+  window.matchMedia(DESKTOP_MQ).addEventListener('change', () => applyLayout(false));
   updateButtons();
   detectDesktop();
   registerSW();
@@ -37,6 +40,16 @@ function start() {
   window.addEventListener('resize', () => requestRender());
 }
 let lvT = 0;
+const DESKTOP_MQ = '(min-width: 900px) and (min-aspect-ratio: 1/1)';
+// Phones get the iPhone-Photos-style bottom bar; computers keep the side panel.
+function applyLayout(first) {
+  const phone = !window.matchMedia(DESKTOP_MQ).matches;
+  const was = document.body.classList.contains('phone');
+  if (!first && phone === was) return;
+  document.body.classList.toggle('phone', phone);
+  if (phone) { A.tab = 'none'; A.tool = null; renderDock(); requestRender(); }
+  else selectTab(localStorage.getItem('ps.tab') || 'light');
+}
 
 // ---------------------------------------------------------------- top bar
 function buildTopbar() {
@@ -84,6 +97,7 @@ function selectTab(id) {
   requestRender();
 }
 function refreshPanel() {
+  if (isPhone()) { renderDock(); return; }
   const body = $('tabBody');
   const st = body.scrollTop;
   body.innerHTML = '';

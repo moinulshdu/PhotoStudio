@@ -6,6 +6,8 @@ import { autoSource } from './heal.js';
 import { halfTable } from './half.js';
 import { buildUniforms } from './params.js';
 import { toast, ask } from './ui.js';
+import { markupDown, drawMarkupOverlay } from './markup.js';
+import { layersDown, drawLayersOverlay } from './layers.js';
 
 let ov, octx;
 const P = new Map();
@@ -107,6 +109,8 @@ function up(e) {
 // ---------------------------------------------------------------- tools
 function toolDown(e) {
   if (A.tab === 'crop') return cropDown(e);
+  if (A.tab === 'markup') return markupDown(e);
+  if (A.tab === 'layers') return layersDown(e);
   if (A.tab === 'heal') return healDown(e);
   if (A.tab === 'masks') {
     const m = getMask(A.selMask);
@@ -420,6 +424,7 @@ export function drawOverlay() {
   if (!A.img || !A.engine.src) return;
   const m = viewMetrics();
   const imgRect = { x: m.offX, y: m.offY, w: m.G.outW * m.scale, h: m.G.outH * m.scale };
+  if (A.tab !== 'crop' && !A.compare) { drawLayersOverlay(g, m); drawMarkupOverlay(g, m); }
   if (A.tab === 'crop') drawCrop(g, m);
   if (A.grid !== 'none' && A.tab !== 'crop') drawGrid(g, imgRect, A.grid === 'thirds' ? 3 : 6);
   if (A.tab === 'masks') drawMaskHandles(g, m);

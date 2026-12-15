@@ -8,6 +8,8 @@ import { drawScaleBar } from './interact.js';
 import { HELP } from './help.js';
 import { userPresets, saveUserPresets, applyPreset, integrityList, uid, runSubject } from './panels.js';
 import { openFile } from './loader.js';
+import { drawMarkup, preloadImages } from './markup.js';
+import { drawLayers, layerBlob, layerFromBlob } from './layers.js';
 
 const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 const baseName = () => (A.img?.name || 'photo').replace(/\.[^.]+$/, '');
@@ -111,7 +113,12 @@ async function renderExport(o, longEdge) {
   if (o.wm && o.wmText) overlays.push(watermarkOverlay(W, H, o));
   const sc = A.S.science.scale;
   if (sc && sc.burn) overlays.push(scaleOverlay(W, H, sc, (W / G.outW) / G.rotS[2]));
-  const res = await exportImage(A.engine, u, G, { format: o.format, quality: o.quality, longEdge, meta: A.img.meta, keepMeta: o.keepMeta, keepGps: o.keepGps, overlays }, (p) => busy('Exporting…', p));
+  let bandDraw = null;
+  if (A.S.layers.some((l) => !l.hidden) || A.S.markup.length) {
+    await preloadImages(A.S.markup);
+    bandDraw = (g, w, h) => { drawLayers(g, A.S.layers, w, h, true); drawMarkup(g, A.S.markup, w, h); };
+  }
+  const res = await exportImage(A.engine, u, G, { format: o.format, quality: o.quality, longEdge, meta: A.img.meta, keepMeta: o.keepMeta, keepGps: o.keepGps, overlays, bandDraw }, (p) => busy('Exporting…', p));
   busy(false);
   requestRender();
   return res;
@@ -181,7 +188,9 @@ export async function saveEditFile() {
   const bits = await bitsToBlobs();
   const enc = {};
   for (const [id, layers] of Object.entries(bits)) { enc[id] = {}; for (const [k, b] of Object.entries(layers)) enc[id][k] = await blobToDataURL(b); }
-  const data = { app: 'Photo Studio', version: APP_VERSION, file: { name: A.img.name, size: A.img.fileSize }, mr: [A.engine.MRw, A.engine.MRh], settings: A.S, snapshots: A.snapshots, bits: enc };
+  const layerImgs = {};
+  for (const L of A.S.layers) { const b = await layerBlob(L.id); if (b) layerImgs[L.id] = await blobToDataURL(b); }
+  const data = { app: 'Photo Studio', version: APP_VERSION, file: { name: A.img.name, size: A.img.fileSize }, mr: [A.engine.MRw, A.engine.MRh], settings: A.S, snapshots: A.snapshots, bits: enc, layerImgs };
   await saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), safeName(baseName()) + '.pstudio.json');
 }
 export async function loadEditFile(file) {
@@ -191,6 +200,7 @@ export async function loadEditFile(file) {
     if (data.app !== 'Photo Studio') throw new Error('Not a Photo Studio edit file');
     const bits = {};
     for (const [id, layers] of Object.entries(data.bits || {})) { bits[id] = {}; for (const [k, url] of Object.entries(layers)) bits[id][k] = await (await fetch(url)).blob(); }
+    for (const [id, url] of Object.entries(data.layerImgs || {})) await layerFromBlob(id, await (await fetch(url)).blob());
     if (data.file?.name && data.file.name !== A.img.name) toast(`Edit was made for ${data.file.name}; applying to this photo.`, 4000);
     await restoreEdit({ settings: data.settings, snapshots: data.snapshots, bits, mr: data.mr, silent: true });
     toast('Edit file loaded.');
@@ -315,7 +325,7 @@ export function batchDialog() {
     const template = {};
     for (const g of groups) template[g] = clone(A.S[g]);
     const tmplMasks = incMasks ? clone(A.S.masks).filter((m) => m.comps.length) : [];
-    const keep = { img: A.img, S: clone(A.S), bits: A.bits, snapshots: A.snapshots, orig: A.healer.orig };
+    const keep = { img: A.img, S: clone(A.S), bits: A.bits, snapshots: A.snapshots, orig: A.healer.orig, layerImg: A.layerImg };
     const outs = [];
     const longEdge = { full: 0, '4096': 4096, '2048': 2048, '1080': 1080 }[o.size] || 0;
     let ok = 0;
@@ -340,6 +350,7 @@ export function batchDialog() {
     busy('Reopening your photo…');
     setImage(keep.img);
     A.healer.orig = keep.orig;
+    A.layerImg = keep.layerImg;
     A.bits = keep.bits; A.snapshots = keep.snapshots;
     await restoreEdit({ settings: keep.S, snapshots: keep.snapshots, silent: true });
     for (const m of A.S.masks) uploadMaskBits(m);

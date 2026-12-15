@@ -4,7 +4,9 @@ import { APP_VERSION } from './settings.js';
 export const HELP = {
   manual: { title: 'User Manual', html: `
 <h3>The screen</h3>
-<p>Your photo fills the middle. The tool tabs sit beside it on a computer and below it on a phone. The tools are identical on both. At the top: <b>Undo</b>, <b>Redo</b>, <b>Compare</b> (press and hold to see the original), and <b>Export</b>.</p>
+<p>Your photo fills the middle. On a computer the tools sit in a panel on the right. On a phone they sit in one bar at the bottom, like the iPhone Photos app. The tools are identical on both.</p>
+<p><b>Phone bottom bar:</b> tap a group (for example <b>Light</b>) and it pins to the left while its tools fill the bar. Each tool is a round dial showing its value. Tap a dial (for example <b>Exposure</b>) and it pins next to Light; drag the ruler on the right to change it. The dial fills in yellow and the value appears over the photo. Double-tap the ruler, or tap ↺, to reset. Tap a pinned icon to go back one step. Bigger tools (Curves, Levels, Mixer, mask parts…) open in a small panel that floats over the photo, so the photo keeps its size. Use ⌄ to fold the panel away and see the whole image.</p>
+<p> At the top: <b>Undo</b>, <b>Redo</b>, <b>Compare</b> (press and hold to see the original), and <b>Export</b>.</p>
 <p><b>Zoom</b>: pinch or use the mouse wheel. <b>Double-tap</b> (double-click) switches between fit and 100%. Drag to move around when zoomed in.</p>
 <p><b>Sliders</b>: drag to adjust. <b>Double-tap a slider's name</b> to reset it. Tap the ☆ next to a slider to add it to <b>Favorites</b>.</p>
 <p>Nothing you do changes your original file. Edits are saved automatically on this device and restored the next time you open the same photo. Use <b>File › Save edit file</b> to move an edit to another device.</p>
@@ -65,6 +67,20 @@ export const HELP = {
 
 <h3>◔ Lens</h3>
 <p>Fix colored fringes along the frame edges (red/cyan, blue/yellow), defringe purple/green edges, correct barrel or pincushion distortion, and brighten dark lens corners.</p>
+
+<h3>✎ Markup</h3>
+<p>Draw on the photo like in iPhone Photos: <b>Pen</b>, <b>Marker</b> (highlighter), <b>Line</b>, <b>Arrow</b>, <b>Box</b>, <b>Oval</b>, <b>Speech bubble</b> and <b>Text</b>. Choose color, thickness, opacity, filled shapes, and for text the font, size, bold and a background box in <b>Style</b>. Use <b>Select</b> to move an item, drag its blue dot to resize, and tap selected text to edit it.</p>
+<p><b>Signatures:</b> <b>Draw</b> one with your finger, <b>Type</b> your name in a script style, or <b>Upload</b> a photo or scan (the white paper is removed automatically). Signatures are kept on this device for every photo. Tap one to add it, then move, resize and set its ink color (black, white, blue…) to suit the photo.</p>
+<p>Markup is saved with the edit, can be changed later and is drawn into the exported image at full resolution. Add markup after cropping: it is placed relative to the final frame.</p>
+
+<h3>◈ Layers (image overlay)</h3>
+<p>Put another image on top of your photo: a portrait inset, a logo, a second exposure, a moon. Tap <b>Add image</b> (any format Photo Studio opens; PNGs keep their transparency). Drag the image to move it, drag the blue corner dot to resize, and drag the yellow top dot to rotate (it snaps to straight angles).</p>
+<ul>
+<li><b>Shape:</b> Full, Rectangle, Rounded, Oval, Circle, Heart, Star, or <b>Hand-drawn</b>: draw around the part you want to keep in one stroke. The crop sliders trim each side, and you can add a border.</li>
+<li><b>Arrange:</b> opacity, rotation, flip, center, forward/backward, duplicate, delete.</li>
+<li><b>Adjust this layer:</b> its own Exposure, Contrast, Highlights, Shadows, Saturation, Warmth and Tint, separate from the main photo.</li>
+</ul>
+<p>Layers are saved with the edit and exported at full quality (up to 4096 px on the long side per layer).</p>
 
 <h3>⚗ Science</h3>
 <p>Tools for scientific images: <b>Pixel inspector</b> (tap to read the original and displayed values), <b>Channel view</b>, <b>False color</b> maps (viridis, inferno, magma, plasma, turbo, cividis, hot, grayscale), <b>Scale bar</b> and <b>Measure</b> (calibrate once against a known length), a grid, an <b>Integrity summary</b> listing every edit that changes content, and an <b>Edit report</b> you can save with your figure.</p>
@@ -159,6 +175,9 @@ export const HELP = {
 <li>PNG export is limited to about 16 megapixels on iPhone; use JPEG or TIFF for larger images.</li>
 <li>Very large files are reduced to fit the device's graphics memory (desktop: up to 16,384 px per side; phone: about 60 megapixels).</li>
 <li>Edits are saved per device. Use edit files to move them.</li>
+<li>Layer images are limited to 4096 px on the long side. Their adjustments are simpler than the main photo's (no masks or local tools on a layer).</li>
+<li>Markup and layers are placed relative to the final (cropped) frame; crop first, then add them.</li>
+<li>Typed signatures use the script fonts installed on your device, so the same name can look different on Windows and on a Mac or iPhone. Once saved, a signature is an image and looks the same everywhere.</li>
 </ul>` },
   privacy: { title: 'Privacy & Safety', html: `
 <ul>

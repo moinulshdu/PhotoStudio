@@ -6,11 +6,14 @@ import { monotoneCurve } from './engine.js';
 import { fitGradient, neutralizeBackground, autoStretch, histogram } from './astro.js';
 import { detectSubject } from './subject.js';
 import { buildUniforms } from './params.js';
+import * as MK from './markup.js';
+import * as LY from './layers.js';
 
 export const TABS = [
   ['favorites', 'star', 'Favorites'], ['auto', 'auto', 'Auto'], ['light', 'light', 'Light'], ['color', 'color', 'Color'],
   ['effects', 'effects', 'Effects'], ['curves', 'curves', 'Curves'], ['astro', 'astro', 'Astro'], ['masks', 'masks', 'Masks'],
-  ['heal', 'heal', 'Heal'], ['crop', 'crop', 'Crop'], ['detail', 'detail', 'Detail'], ['lens', 'lens', 'Lens'], ['science', 'science', 'Science'],
+  ['heal', 'heal', 'Heal'], ['crop', 'crop', 'Crop'], ['detail', 'detail', 'Detail'], ['lens', 'lens', 'Lens'],
+  ['markup', 'markup', 'Markup'], ['layers', 'layers', 'Layers'], ['science', 'science', 'Science'],
 ];
 
 // ---------------------------------------------------------------- favorites
@@ -41,7 +44,8 @@ const sliders = (...paths) => paths.map((p) => slider(p));
 export function buildTab(id) {
   if (!A.img && id !== 'favorites') return el('div', { class: 'empty' }, hint('Open a photo to start editing.'));
   const f = { favorites: tabFavorites, auto: tabAuto, light: tabLight, color: tabColor, effects: tabEffects, curves: tabCurves, astro: tabAstro,
-    masks: tabMasks, heal: tabHeal, crop: tabCrop, detail: tabDetail, lens: tabLens, science: tabScience }[id];
+    masks: tabMasks, heal: tabHeal, crop: tabCrop, detail: tabDetail, lens: tabLens, science: tabScience,
+    markup: () => el('div', {}, MK.secMarkupTools(), MK.secMarkupStyle(), MK.secSignature()), layers: () => LY.tabLayers() }[id];
   return f();
 }
 
@@ -85,12 +89,15 @@ export function toggleAuto() {
   else A.S.auto.on = false;
   commit(); requestRender(); emit('settings');
 }
-function tabAuto() {
+function tabAuto() { return el('div', {}, secAuto(), secFilters(), secPresets()); }
+export function secAuto() {
   const s = A.S;
   const autoBtn = el('button', { class: 'bigtoggle' + (s.auto.on ? ' on' : ''), onclick: () => toggleAuto() }, icon('auto', 22), el('span', {}, s.auto.on ? 'Auto is on' : 'Auto'));
-  const parts = [section('', autoBtn, s.auto.on ? slider('auto.strength') : hint('One tap gives a balanced starting point. You can still adjust everything.'),
-    s.auto.on ? el('div', { class: 'row-end' }, button('Recalculate', () => { s.auto.values = runAuto(); commit(); requestRender(); emit('settings'); })) : null)];
-  // filters
+  return section('', autoBtn, s.auto.on ? slider('auto.strength') : hint('One tap gives a balanced starting point. You can still adjust everything.'),
+    s.auto.on ? el('div', { class: 'row-end' }, button('Recalculate', () => { s.auto.values = runAuto(); commit(); requestRender(); emit('settings'); })) : null);
+}
+export function secFilters() {
+  const s = A.S;
   const grid = el('div', { class: 'filters' });
   FILTERS.forEach((name, i) => {
     const cv = el('canvas', { width: 84, height: 84 });
@@ -98,12 +105,12 @@ function tabAuto() {
     grid.append(tile);
     setTimeout(() => drawThumb(cv, i), 30 + i * 15);
   });
-  parts.push(section('Filters', grid, s.filter.type ? slider('filter.strength') : null));
-  // presets
+  return section('Filters', grid, s.filter.type ? slider('filter.strength') : null);
+}
+export function secPresets() {
   const plist = el('div', { class: 'chips' });
   for (const p of [...BUILTIN_PRESETS, ...userPresets()]) plist.append(button(p.name, () => applyPreset(p), 'chip'));
-  parts.push(section('Presets', plist, el('div', { class: 'row-end' }, button('Save current as preset…', savePresetDialog), button('Manage…', () => emit('dialog', 'presets')))));
-  return el('div', {}, ...parts);
+  return section('Presets', plist, el('div', { class: 'row-end' }, button('Save current as preset…', savePresetDialog), button('Manage…', () => emit('dialog', 'presets'))));
 }
 function drawThumb(cv, type) {
   if (!A.img) return;
@@ -150,10 +157,9 @@ function tabEffects() { return el('div', {}, ...sliders('effects.clarity', 'effe
 function tabDetail() { return el('div', {}, ...sliders('detail.sharpness', 'detail.noise', 'detail.colorNoise'), hint('Tip: double-tap the photo to view at 100% when judging sharpness and noise.')); }
 function tabLens() { return el('div', {}, ...sliders('lens.caR', 'lens.caB', 'lens.defringe', 'lens.distortion', 'lens.vigCorr'), hint('Chromatic aberration shows as colored fringes near the frame edges. Move the sliders while zoomed in on a corner.')); }
 
-function tabColor() {
+function tabColor() { return el('div', {}, section('', ...sliders('color.temp', 'color.tint', 'color.vibrance', 'color.saturation')), secMixer(), secGrading()); }
+export function secMixer() {
   const s = A.S;
-  const parts = [section('', ...sliders('color.temp', 'color.tint', 'color.vibrance', 'color.saturation'))];
-  // mixer
   A.mixBand ??= 5;
   const body = el('div');
   const chips = el('div', { class: 'bands' });
@@ -161,19 +167,20 @@ function tabColor() {
   const b = A.mixBand;
   const mk = (key, label, track) => sliderRow({ label: `${label}`, min: -100, max: 100, step: 1, def: 0 }, () => s.hsl[key][b], (v, f) => { s.hsl[key][b] = v; changed(f); }, { track });
   body.append(el('div', { class: 'bandname' }, HSL_BANDS[b][0]), mk('h', 'Hue'), mk('s', 'Saturation'), mk('l', 'Luminance'));
-  parts.push(section('Color Mixer', chips, body, el('div', { class: 'row-end' }, button('Reset mixer', () => { s.hsl = defaultSettings().hsl; commit(); requestRender(); emit('refresh'); }))));
-  // grading
+  return section('Color Mixer', chips, body, el('div', { class: 'row-end' }, button('Reset mixer', () => { s.hsl = defaultSettings().hsl; commit(); requestRender(); emit('refresh'); })));
+}
+export function secGrading() {
+  const s = A.S;
   A.gradeZone ??= 'mid';
   const z = A.gradeZone;
   const g = s.grade[z];
   const hueTrack = 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)';
-  parts.push(section('Color Grading',
+  return (section('Color Grading',
     segmented([['sh', 'Shadows'], ['mid', 'Midtones'], ['hi', 'Highlights']], () => A.gradeZone, (v) => { A.gradeZone = v; emit('refresh'); }),
     sliderRow({ label: 'Hue', min: 0, max: 360, step: 1, def: { sh: 220, mid: 35, hi: 45 }[z], fmt: (v) => Math.round(v) + '°' }, () => g.h, (v, f) => { g.h = v; changed(f); }, { cls: 'hue', track: hueTrack }),
     sliderRow({ label: 'Saturation', min: 0, max: 100, step: 1, def: 0 }, () => g.s, (v, f) => { g.s = v; changed(f); }),
     sliderRow({ label: 'Luminance', min: -100, max: 100, step: 1, def: 0 }, () => g.l, (v, f) => { g.l = v; changed(f); }),
     slider('grade.blending'), slider('grade.balance')));
-  return el('div', {}, ...parts);
 }
 
 // ---- Curves & Levels
@@ -181,7 +188,7 @@ function tabCurves() {
   return el('div', {}, section('Curves', curvesEditor()), section('Levels', levelsEditor()));
 }
 
-function curvesEditor() {
+export function curvesEditor() {
   A.curveCh ??= 'master';
   const wrap = el('div', { class: 'curves' });
   const seg = segmented([['master', 'RGB'], ['r', 'Red'], ['g', 'Green'], ['b', 'Blue']], () => A.curveCh, (v) => { A.curveCh = v; draw(); });
@@ -385,37 +392,46 @@ export function doAutoStretch() {
   toast('Auto-stretch applied. Fine-tune with the sliders and Levels.');
 }
 function tabAstro() {
-  const s = A.S, st = s.astro.stretch;
-  A.stretchTarget ??= 20; A.stretchLinked ??= true;
+  return el('div', {}, secAstroSource(), section('1 · Clean up', slider('astro.hot')), secAstroGradient(), secAstroNeutral(), secAstroStretch(),
+    section('5 · Levels (per channel, like GIMP)', levelsEditor()),
+    section('6 · Color & stars', slider('astro.scnr'), slider('astro.star'), hint('For star-only or background-only edits, use Masks › Stars only / Background only.')));
+}
+export function secAstroSource() {
+  const s = A.S;
   const enc = segmented([['linear', 'Linear (stacked data)'], ['srgb', 'sRGB (normal photo)']], () => encoding(), (v) => { s.encoding = v; commit(); requestRender(); });
+  return section('Source data', enc, hint('Stacked astro images are usually Linear (very dark until stretched).'));
+}
+export function secAstroGradient() {
+  const s = A.S;
   const modelBtn = el('button', { class: 'btn' }, 'Show model (hold)');
   const show = (v) => { A.stageView = v ? 6 : 0; const p = s.astro.grad.ped; A.gradView = 0.35 / Math.max(1e-5, (p[0] + p[1] + p[2]) / 3 || 0.02); requestRender(); };
   modelBtn.addEventListener('pointerdown', () => show(true));
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) modelBtn.addEventListener(ev, () => show(false));
+  return section('2 · Gradient removal',
+      segmented([[1, 'Linear'], [2, 'Quadratic'], [3, 'Cubic']], () => s.astro.grad.degree, (v) => { s.astro.grad.degree = v; if (s.astro.grad.on) doGradient(); }),
+      el('div', { class: 'row' }, button('Remove gradient', doGradient, 'primary'), modelBtn),
+      s.astro.grad.coef ? toggle('Gradient removal on', () => s.astro.grad.on, (v) => { s.astro.grad.on = v; changed(true); }) : null,
+      s.astro.grad.coef ? slider('astro.grad.strength') : null);
+}
+export function secAstroNeutral() {
+  const s = A.S;
+  return section('3 · Background neutralization',
+      el('div', { class: 'row' }, button('Neutralize', doNeutral, 'primary')),
+      s.astro.neutral.on || s.astro.neutral.off.some((v) => v) ? toggle('Neutralization on', () => s.astro.neutral.on, (v) => { s.astro.neutral.on = v; changed(true); }) : null,
+      s.astro.neutral.on ? slider('astro.neutral.strength') : null);
+}
+export function secAstroStretch() {
+  const s = A.S, st = s.astro.stretch;
+  A.stretchTarget ??= 20; A.stretchLinked ??= true;
   const stretchParams = el('div');
   if (st.mode === 'arcsinh') stretchParams.append(slider('astro.stretch.beta'), slider('astro.stretch.black'));
   if (st.mode === 'ghs') stretchParams.append(slider('astro.stretch.D'), slider('astro.stretch.b'), slider('astro.stretch.SP'), slider('astro.stretch.gBlack'));
   if (st.mode === 'arcsinh' || st.mode === 'ghs') stretchParams.append(toggle('Preserve star colors', () => st.preserve, (v) => { st.preserve = v; changed(true); }));
-  return el('div', {},
-    section('Source data', enc, hint('Stacked astro images are usually Linear (very dark until stretched).')),
-    section('1 · Clean up', slider('astro.hot')),
-    section('2 · Gradient removal',
-      segmented([[1, 'Linear'], [2, 'Quadratic'], [3, 'Cubic']], () => s.astro.grad.degree, (v) => { s.astro.grad.degree = v; if (s.astro.grad.on) doGradient(); }),
-      el('div', { class: 'row' }, button('Remove gradient', doGradient, 'primary'), modelBtn),
-      s.astro.grad.coef ? toggle('Gradient removal on', () => s.astro.grad.on, (v) => { s.astro.grad.on = v; changed(true); }) : null,
-      s.astro.grad.coef ? slider('astro.grad.strength') : null),
-    section('3 · Background neutralization',
-      el('div', { class: 'row' }, button('Neutralize', doNeutral, 'primary')),
-      s.astro.neutral.on || s.astro.neutral.off.some((v) => v) ? toggle('Neutralization on', () => s.astro.neutral.on, (v) => { s.astro.neutral.on = v; changed(true); }) : null,
-      s.astro.neutral.on ? slider('astro.neutral.strength') : null),
-    section('4 · Stretch',
+  return section('4 · Stretch',
       segmented([['none', 'None'], ['levels', 'Levels'], ['arcsinh', 'Arcsinh'], ['ghs', 'Hyperbolic']], () => st.mode, (v) => { st.mode = v; commit(); requestRender(); emit('refresh'); }),
       el('div', { class: 'row' }, button('Auto-stretch', doAutoStretch, 'primary'), toggle('Linked', () => A.stretchLinked, (v) => { A.stretchLinked = v; })),
       sliderRow({ label: 'Auto-stretch background', min: 5, max: 40, step: 1, def: 20, fmt: (v) => v + '%' }, () => A.stretchTarget, (v, f) => { A.stretchTarget = v; if (f && st.mode !== 'none') doAutoStretch(); }),
-      stretchParams),
-    section('5 · Levels (per channel, like GIMP)', levelsEditor()),
-    section('6 · Color & stars', slider('astro.scnr'), slider('astro.star'),
-      hint('For star-only or background-only edits, use Masks › Stars only / Background only.')));
+      stretchParams);
 }
 
 // ---- Masks
@@ -451,7 +467,7 @@ export async function createMask(type) {
   A.selMask = m.id; A.selComp = 0;
   A.tool = type === 'brush' ? 'brush' : type === 'color' ? 'pickColor' : type === 'linear' ? 'linear' : type === 'radial' ? 'radial' : null;
   if (A.tab !== 'masks') emit('tab', 'masks');
-  commit(); requestRender(); emit('refresh');
+  commit(); requestRender(); emit('refresh'); emit('mask-created', m);
   if (type === 'subject') await runSubject(m);
   if (type === 'color') toast('Tap the color you want to select.');
   if (type === 'brush') toast('Paint with one finger. Use two fingers to move and zoom.');
@@ -475,7 +491,7 @@ export async function runSubject(m) {
 }
 async function redetectSubjects() { for (const m of A.S.masks) if (m.comps.some((c) => c.type === 'subject')) await runSubject(m); }
 
-function newMaskDialog() {
+export function newMaskDialog() {
   const grid = el('div', { class: 'typegrid' });
   const d = modal('New mask', grid);
   for (const [t, name, desc] of MASK_TYPES) grid.append(el('button', { class: 'typebtn', onclick: () => { d.close(); createMask(t); } }, el('b', {}, name), el('span', {}, desc)));
@@ -507,6 +523,14 @@ const MASK_PRESETS = {
   'Calm stars (astro)': { exposure: -0.3, saturation: -20, sharpness: -30 },
 };
 function tabMasks() {
+  const wrap = el('div');
+  wrap.append(secMaskList());
+  const m = getMask(A.selMask);
+  if (!m) { wrap.append(hint(A.S.masks.length ? 'Select a mask to edit it.' : 'Masks apply adjustments to part of the photo: the sky, a face, the subject, or only the stars.')); return wrap; }
+  wrap.append(secMaskParts(m), secMaskBrush(m), secMaskOptions(m), secMaskAdjust(m));
+  return wrap;
+}
+export function secMaskList() {
   const s = A.S;
   const wrap = el('div');
   const list = el('div', { class: 'masklist' });
@@ -518,9 +542,9 @@ function tabMasks() {
     list.append(row);
   }
   wrap.append(section('Masks', list, el('div', { class: 'row' }, button('+ New mask', newMaskDialog, 'primary wide'))));
-  const m = getMask(A.selMask);
-  if (!m) { wrap.append(hint(s.masks.length ? 'Select a mask to edit it.' : 'Masks apply adjustments to part of the photo: the sky, a face, the subject, or only the stars.')); return wrap; }
-  // components
+  return wrap;
+}
+export function secMaskParts(m) {
   const comps = el('div', { class: 'complist' });
   m.comps.forEach((c, i) => {
     const name = MASK_TYPES.find((t) => t[0] === c.type)?.[1] || c.type;
@@ -544,32 +568,34 @@ function tabMasks() {
     sliderRow({ label: 'Range', min: 1, max: 100, def: 30 }, () => c.tol, (v, f) => { c.tol = v; changed(f); }));
   if (c?.type === 'subject') params.append(button('Detect subject again', () => runSubject(m)));
   if (c?.type === 'linear' || c?.type === 'radial') params.append(hint(c.type === 'linear' ? 'Drag across the photo to redraw. Drag the handles to adjust.' : 'Drag on an empty area to redraw. Move the center or edge handles.'));
-  wrap.append(section('Mask parts', comps, el('div', { class: 'row' }, button('+ Add', () => addCompMenu('add')), button('− Subtract', () => addCompMenu('subtract')), button('∩ Intersect', () => addCompMenu('intersect'))), params));
-  // brush
+  return section('Mask parts', comps, el('div', { class: 'row' }, button('+ Add', () => addCompMenu('add')), button('− Subtract', () => addCompMenu('subtract')), button('∩ Intersect', () => addCompMenu('intersect'))), params);
+}
+export function secMaskBrush(m) {
   const b = A.brush;
-  wrap.append(section('Brush (refine)',
+  return (section('Brush (refine)',
     segmented([['off', 'Off'], ['paint', 'Paint'], ['erase', 'Erase']], () => A.tool === 'brush' ? b.mode : 'off', (v) => { if (v === 'off') A.tool = null; else { A.tool = 'brush'; b.mode = v; } emit('refresh'); requestRender(); }),
     A.tool === 'brush' ? el('div', {},
       sliderRow({ label: 'Size', min: 4, max: 400, def: 60 }, () => b.size, (v) => { b.size = v; emit('overlay'); }),
       sliderRow({ label: 'Feather', min: 0, max: 100, def: 60 }, () => b.feather, (v) => { b.feather = v; }),
       sliderRow({ label: 'Flow', min: 5, max: 100, def: 60 }, () => b.flow, (v) => { b.flow = v; })) : null,
     el('div', { class: 'row' }, button('Clear brush', () => clearBrush(m)))));
-  // options
-  wrap.append(section('Options',
+}
+export function secMaskOptions(m) {
+  return (section('Options',
     toggle('Show overlay', () => m.showOverlay, (v) => { m.showOverlay = v; requestRender(); }),
     toggle('Invert mask', () => m.invert, (v) => { m.invert = v; changed(true); }),
     el('div', { class: 'sub' }, 'Stars'),
     segmented([[0, 'All'], [1, 'Stars only'], [2, 'No stars']], () => m.star || 0, (v) => { m.star = v; changed(true); }),
     el('div', { class: 'row' }, button('Rename', async () => { const r = await ask('Rename mask', [{ label: 'Name', value: m.name }]); if (r) { m.name = r[0]; commit(); emit('refresh'); } }),
-      button('Duplicate', () => duplicateMask(m)))));
-  // adjustments
+      button('Duplicate', () => duplicateMask(m)), button('Delete', () => deleteMask(m.id)))));
+}
+export function secMaskAdjust(m, withSliders = true) {
   const adj = el('div');
-  for (const [k, label, min = -100, max = 100, step = 1] of MASK_ADJ)
+  if (withSliders) for (const [k, label, min = -100, max = 100, step = 1] of MASK_ADJ)
     adj.append(sliderRow({ label, min, max, step, def: 0, fmt: k === 'exposure' ? (v) => (v > 0 ? '+' : '') + v.toFixed(2) + ' EV' : undefined }, () => m.adj[k] || 0, (v, f) => { m.adj[k] = v; changed(f); }));
   const pre = el('select', {}, el('option', { value: '' }, 'Mask preset…'), ...Object.keys(MASK_PRESETS).map((k) => el('option', { value: k }, k)));
   pre.onchange = () => { if (!pre.value) return; m.adj = { ...defaultMaskAdj(), ...MASK_PRESETS[pre.value] }; changed(true); emit('refresh'); };
-  wrap.append(section('Adjustments', pre, adj, el('div', { class: 'row-end' }, button('Reset adjustments', () => { m.adj = defaultMaskAdj(); changed(true); emit('refresh'); }))));
-  return wrap;
+  return section('Adjustments', pre, adj, el('div', { class: 'row-end' }, button('Reset adjustments', () => { m.adj = defaultMaskAdj(); changed(true); emit('refresh'); })));
 }
 export function deleteMask(id) {
   A.S.masks = A.S.masks.filter((m) => m.id !== id);
@@ -590,7 +616,7 @@ function clearBrush(m) {
 }
 
 // ---- Heal
-function tabHeal() {
+export function tabHeal() {
   const h = A.heal, s = A.S;
   const sel = s.heal[A.selSpot];
   return el('div', {},
@@ -634,23 +660,28 @@ export function applyAspect(a) {
   commit(); requestRender();
 }
 function tabCrop() {
+  return el('div', {}, secAspect(), secRotate(), section('Straighten & perspective', slider('geometry.angle'), slider('geometry.vPersp'), slider('geometry.hPersp')),
+    el('div', { class: 'row-end' }, button('Reset crop', resetCrop), button('Done', () => emit('tab', 'light'), 'primary')),
+    hint('Drag the corners or edges; drag inside the box to move it.'));
+}
+export function resetCrop() { A.S.geometry = { ...defaultSettings().geometry }; commit(); requestRender(); emit('refresh'); }
+export function secAspect() {
   const g = A.S.geometry;
   const chips = el('div', { class: 'chips' });
   for (const [k, l] of ASPECTS) chips.append(el('button', { class: 'chip' + (g.aspect === k ? ' on' : ''), onclick: () => { applyAspect(k); emit('refresh'); } }, l));
+  return section('Aspect ratio', chips, el('div', { class: 'row-end' }, button('Reset crop', resetCrop)));
+}
+export function secRotate() {
+  const g = A.S.geometry;
   const rot = (d) => { g.rot90 = (g.rot90 + d + 4) % 4; g.crop = { x: 0, y: 0, w: 1, h: 1 }; if (g.aspect !== 'free') applyAspect(g.aspect); commit(); requestRender(); };
-  return el('div', {},
-    section('Aspect ratio', chips),
-    section('Rotate & flip', el('div', { class: 'row' },
+  return section('Rotate & flip', el('div', { class: 'row' },
       el('button', { class: 'btn', onclick: () => rot(-1) }, icon('rotl', 18), ' 90°'), el('button', { class: 'btn', onclick: () => rot(1) }, icon('rotr', 18), ' 90°'),
       el('button', { class: 'btn', onclick: () => { g.flipH = !g.flipH; commit(); requestRender(); } }, icon('fliph', 18), ' Flip'),
-      el('button', { class: 'btn', onclick: () => { g.flipV = !g.flipV; commit(); requestRender(); } }, icon('flipv', 18), ' Flip'))),
-    section('Straighten & perspective', slider('geometry.angle'), slider('geometry.vPersp'), slider('geometry.hPersp')),
-    el('div', { class: 'row-end' }, button('Reset crop', () => { A.S.geometry = { ...defaultSettings().geometry }; commit(); requestRender(); emit('refresh'); }), button('Done', () => emit('tab', 'light'), 'primary')),
-    hint('Drag the corners or edges; drag inside the box to move it.'));
+      el('button', { class: 'btn', onclick: () => { g.flipV = !g.flipV; commit(); requestRender(); } }, icon('flipv', 18), ' Flip')));
 }
 
 // ---- Science
-function tabScience() {
+export function tabScience() {
   const s = A.S, sc = s.science;
   const read = el('div', { class: 'readout', id: 'inspect-out' }, A.inspectText || 'Tap the photo to read pixel values.');
   const cm = el('select', {}, ...['none', 'viridis', 'inferno', 'magma', 'plasma', 'turbo', 'cividis', 'hot', 'grayscale'].map((k) => el('option', { value: k }, k === 'none' ? 'Off (true color)' : k)));
