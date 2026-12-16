@@ -1,6 +1,8 @@
 # Changelog
 
 ## 1.2.1
+
+- Fixed: installed web apps (phone Home Screen and browsers) could keep showing the previous version after an update. Updates now download fresh files, the app checks for an update every time it is opened or brought back to the screen, and it reloads itself into the new version when no photo is open.
 - **Fixed: particle analysis found only “1 particle”** on images with a frame or box around them. Fill holes no longer fills huge enclosed areas.
 - **ImageJ workflow in one pass** (Particles › Prepare): an ordered list of preparation steps (Gaussian blur, Median, Downsample, Auto contrast like ImageJ's “Auto” button, FFT bandpass like ImageJ's Bandpass Filter, Subtract background, CLAHE, Invert). Each works on the previous result, no intermediate files; view the image after any step; reorder, switch off, remove. Saved in presets.
 - **Analysis region**: draw a rectangle to leave out scale bars, labels or a frame.

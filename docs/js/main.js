@@ -317,7 +317,20 @@ async function detectDesktop() {
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && !/[?&]sw\b/.test(location.search)) return; // desktop launcher serves the files directly
-  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+  const hadController = !!navigator.serviceWorker.controller;
+  // A new version took over: reload right away if no photo is open, otherwise offer it.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    if (!A.img) { location.reload(); return; }
+    toast('Photo Studio was updated. It will use the new version the next time you open it (your edits are saved).', 7000);
+  });
+  // updateViaCache 'none': always fetch sw.js itself fresh, never from the browser's cache
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    reg.update().catch(() => {});
+    // check again whenever the app comes back to the foreground (phones keep web apps open for days)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    return navigator.serviceWorker.ready;
+  }).then(() => {
     // RAW decoding needs cross-origin isolation, which the service worker provides after one reload
     if (!self.crossOriginIsolated && !sessionStorage.getItem('ps.coi')) { sessionStorage.setItem('ps.coi', '1'); if (!A.img) location.reload(); }
   }).catch((e) => console.warn('SW failed', e));

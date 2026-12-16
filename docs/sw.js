@@ -1,5 +1,6 @@
 // Photo Studio service worker: offline use + cross-origin isolation (needed for RAW decoding).
-const VERSION = 'ps-1.2.1';
+// Cache name: change it with every release so installed copies refresh.
+const VERSION = 'ps-1.2.1-r2';
 const ASSETS = [
   './',
   './css/app.css',
@@ -53,9 +54,14 @@ const ASSETS = [
   './vendor/ort/ort-wasm-simd-threaded.wasm',
   './vendor/ort/ort.wasm.min.js',
 ];
+// Always download fresh copies (cache: 'reload'): otherwise the browser may hand back files from its
+// own short-term cache and the "new" version would be filled with the old files.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION)
+    .then((c) => Promise.all(ASSETS.map((u) => fetch(new Request(u, { cache: 'reload' })).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return c.put(u, r); }))))
+    .then(() => self.skipWaiting()));
 });
+self.addEventListener('message', (e) => { if (e.data === 'version' && e.source) e.source.postMessage({ swVersion: VERSION }); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
