@@ -143,6 +143,19 @@ uniform float uDist;
 uniform vec2 uCA;
 uniform float uLod;
 uniform vec2 uTexel;
+uniform float uPixelated;
+// Display sampling. Zoomed out: 4×4 supersampling from a finer mip level, which keeps fine detail
+// (noise, lattice, small particles) as sharp as a high-quality downscale instead of a soft mip blend.
+// Zoomed in with "sharp pixels": nearest-pixel display, like ImageJ.
+vec4 srcFetch(vec2 uv, float L) {
+  if (uPixelated > 0.5 && L < 0.01) { vec2 sz = vec2(textureSize(uSrc, 0)); return texelFetch(uSrc, ivec2(clamp(floor(uv * sz), vec2(0.0), sz - 1.0)), 0); }
+  if (L < 0.5) return textureLod(uSrc, uv, L);
+  float lf = max(0.0, L - 2.0);
+  vec2 d = uTexel / 4.0;
+  vec4 a = vec4(0.0);
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) a += textureLod(uSrc, uv + (vec2(float(i), float(j)) - 1.5) * d, lf);
+  return a / 16.0;
+}
 uniform sampler2D uBlur0;
 uniform sampler2D uBlur1;
 uniform sampler2D uBlur2;
@@ -223,10 +236,10 @@ void main(){
 
   vec2 tx = uTexel; float L0 = uLod;
   vec3 n[25];
-  vec3 c = srcLin(textureLod(uSrc, suv, L0).rgb);
+  vec3 c = srcLin(srcFetch(suv, L0).rgb);
   if (uCA.x != 1.0 || uCA.y != 1.0) {
-    c.r = srcLin(textureLod(uSrc, 0.5 + (suv - 0.5) * uCA.x, L0).rgb).r;
-    c.b = srcLin(textureLod(uSrc, 0.5 + (suv - 0.5) * uCA.y, L0).rgb).b;
+    c.r = srcLin(srcFetch(0.5 + (suv - 0.5) * uCA.x, L0).rgb).r;
+    c.b = srcLin(srcFetch(0.5 + (suv - 0.5) * uCA.y, L0).rgb).b;
   }
   bool need = uNeed > 0.5;
   vec3 g5 = c;

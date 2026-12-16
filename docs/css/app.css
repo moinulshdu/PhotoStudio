@@ -138,8 +138,8 @@ select, input[type=text], input[type=number] { background: #101114; color: var(-
 .band.on { border-color: #fff; box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px #fff4; }
 .bandname { font-weight: 600; margin-top: 4px; }
 .curvecv { width: 100%; display: block; border-radius: 8px; touch-action: none; margin-top: 6px; }
-.lvcv { width: 100%; display: block; border-radius: 8px 8px 0 0; touch-action: none; margin-top: 6px; }
-.lvout { width: 100%; display: block; touch-action: none; margin-bottom: 4px; }
+.lvcv { width: 100%; display: block; touch-action: none; margin-top: 6px; }
+.lvout { width: 100%; display: block; touch-action: none; margin-bottom: 4px; background: transparent; }
 .numrow { display: flex; gap: 6px; }
 .numf { flex: 1; font-size: 11px; color: var(--muted); }
 .numf .num { padding: 6px; font-size: 13px; }
@@ -300,3 +300,49 @@ table.res tr.exc td { color: #ff9a9a; }
 table.res tbody tr:hover td { background: #1d2533; cursor: pointer; }
 .ppreset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 6px 0; background: #1f2125; }
 .ppreset .row { margin-bottom: 0; }
+
+/* section header with its own Reset */
+.sect-t.sect-tr { display: flex; align-items: center; gap: 8px; }
+.sect-t.sect-tr > span { flex: 1; min-width: 0; }
+.sreset { display: inline-flex; align-items: center; gap: 3px; background: transparent; border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: #b9bdc6; flex: none; }
+.sreset:hover, .sreset:active { border-color: var(--acc2); color: #fff; }
+.shead2 .sreset { margin-right: 4px; padding: 4px 10px; font-size: 12.5px; }
+
+/* ---------- see-through floating panels (phone) ----------
+   The panel is translucent and blurs the photo behind it (like iOS sheets), so the photo stays
+   visible while text keeps its contrast. Without blur support it falls back to a darker panel. */
+body.phone #sheet.show {
+  background: rgba(18, 19, 23, .52);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
+  border-color: rgba(255, 255, 255, .14);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.phone #sheet.show { background: rgba(24, 25, 29, .84); }
+}
+#sheet .shead2 { border-bottom-color: rgba(255, 255, 255, .10); }
+#sheet .sect { border-bottom-color: rgba(255, 255, 255, .08); }
+#sheet .stitle, #sheet .sect-t, #sheet .slabel, #sheet .sval, #sheet label, #sheet .hint, #sheet .small, #sheet .bandname { text-shadow: 0 1px 2px rgba(0, 0, 0, .7); }
+#sheet .seg, #sheet select, #sheet input[type=text], #sheet input[type=number], #sheet .readout { background: rgba(10, 11, 13, .55); border-color: rgba(255, 255, 255, .12); }
+#sheet .segb.on, #sheet .btn, #sheet .chip, #sheet .sreset { background: rgba(48, 51, 58, .62); border-color: rgba(255, 255, 255, .14); }
+#sheet .btn.primary, #sheet .chip.on { background: var(--acc2); }
+#sheet .hint { color: #b4b8c0; }
+
+/* particle preparation steps */
+.psteps { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
+.pstep { border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.02); }
+.pstep.off { opacity: .55; }
+.pstep-h { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; }
+.pstep-h b { flex: 1; min-width: 0; font-size: 13px; }
+.pstep-h .iconbtn { width: 30px; height: 30px; font-size: 15px; }
+.pstep-h .iconbtn.on { color: var(--acc); background: var(--bg3); }
+.pstep-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--bg3); font-size: 11px; color: #c9ccd2; flex: none; }
+.pstep-b { padding: 0 10px 6px; }
+.mini-tog input { width: 18px; height: 18px; accent-color: var(--acc2); margin: 0 4px; }
+.ptable.short { max-height: none; margin-bottom: 6px; }
+
+/* floating panels keep a wider gap from the screen edges (easier to grab controls near the sides,
+   and away from the iPhone's edge-swipe gestures) */
+body.phone #sheet.show { left: 22px; right: 22px; }
+@media (min-aspect-ratio: 1/1) { body.phone #sheet.show { left: auto; right: 22px; } }

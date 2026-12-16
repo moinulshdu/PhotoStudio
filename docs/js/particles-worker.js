@@ -32,47 +32,161 @@ self.onmessage = (e) => {
 const progress = (msg) => self.postMessage({ progress: msg });
 
 // ---------------------------------------------------------------- pipeline
+// AG = the analysis grid: the image inside the analysis region, after any downsampling.
+// All binary and measurement steps work on it; results are converted back to full-image pixels.
+let AG = null;
 function run(p) {
-  const k1 = JSON.stringify([p.polarity, p.bg, p.smooth, p.clahe]);
+  const k1 = JSON.stringify([p.polarity, p.roi, p.steps]);
   if (C.k1 !== k1) { progress('Preparing image…'); C.prep = prepare(p); C.k1 = k1; C.k2 = C.k3 = C.k4 = null; }
-  const P = C.prep;
+  const P = C.prep; AG = P.ag;
   const k2 = k1 + JSON.stringify(p.thr);
   if (C.k2 !== k2) { progress('Thresholding…'); C.thr = threshold(p, P); C.k2 = k2; C.k3 = C.k4 = null; }
   const k3 = k2 + JSON.stringify(p.ops);
   if (C.k3 !== k3) { progress('Cleaning up…'); C.bin = binaryOps(C.thr.bin, p.ops); C.k3 = k3; C.k4 = null; }
   const k4 = k3 + JSON.stringify([p.edits.adds, p.edits.cuts, p.minPx]);
-  if (C.k4 !== k4) { progress('Measuring particles…'); C.meas = measureAll(applyEdits(C.bin, p.edits), p.minPx); C.k4 = k4; }
-  const prev = previews(P, C.thr.bin, p.previewMax || 1600);
+  if (C.k4 !== k4) { progress('Measuring particles…'); C.meas = toFull(measureAll(applyEdits(C.bin, p.edits, P), p.minPx), P); C.k4 = k4; }
+  // preview of the prepared image, optionally after a chosen step
+  let PV = P;
+  if (p.viewStep != null && p.viewStep >= 0 && p.viewStep < (p.steps || []).length - 1) {
+    const key = k1 + '|' + p.viewStep;
+    if (C.kv !== key) { C.pv = prepare(p, p.viewStep); C.kv = key; }
+    PV = C.pv;
+  }
+  const prev = previews(PV, C.thr.bin, p.previewMax || 1600, P);
   const M = C.meas;
   return {
     W: G.W, H: G.H, dark: P.dark, mn: P.mn, mx: P.mx, hist: P.hist, level: C.thr.level, method: C.thr.method,
+    roi: [P.ox, P.oy, P.rw, P.rh], scale: P.s, aw: P.ag.W, ah: P.ag.H, area: P.rw * P.rh,
     n: M.rows.length, rows: M.rows, verts: M.verts, offs: M.offs,
-    pw: prev.w, ph: prev.h, procPrev: prev.proc, maskPrev: prev.mask,
+    pw: prev.w, ph: prev.h, procPrev: prev.proc, mw: prev.mw, mh: prev.mh, maskPrev: prev.mask, pvW: PV.ag.W, pvH: PV.ag.H, pvS: PV.s,
     transfer: [prev.proc.buffer, prev.mask.buffer],
   };
 }
+// measurement rows are in analysis pixels; convert to full-image pixels
+function toFull(M, P) {
+  const s = P.s, ox = P.ox, oy = P.oy;
+  if (s === 1 && !ox && !oy) return M;
+  for (const q of M.rows) {
+    q[0] *= s * s; q[14] *= s * s;
+    for (const i of [1, 2, 3, 5, 6, 12, 13]) q[i] *= s;
+    q[8] = ox + q[8] * s; q[9] = oy + q[9] * s; q[10] = ox + q[10] * s; q[11] = oy + q[11] * s;
+  }
+  const v = new Float32Array(M.verts.length);
+  for (let i = 0; i < v.length; i += 2) { v[i] = ox + M.verts[i] * s; v[i + 1] = oy + M.verts[i + 1] * s; }
+  M.verts = v;
+  return M;
+}
 
-// ---------------------------------------------------------------- preparation
-function prepare(p) {
-  const { W, H, gray } = G;
-  const a = new Float32Array(gray);
-  let dark = p.polarity === 'dark' ? true : p.polarity === 'bright' ? false : autoDark(gray);
+// ---------------------------------------------------------------- preparation (step list)
+function prepare(p, upto = Infinity) {
+  // 1) analysis region
+  let ox = 0, oy = 0, rw = G.W, rh = G.H;
+  if (p.roi && p.roi.w >= 8 && p.roi.h >= 8) {
+    ox = Math.max(0, Math.min(G.W - 8, Math.round(p.roi.x))); oy = Math.max(0, Math.min(G.H - 8, Math.round(p.roi.y)));
+    rw = Math.max(8, Math.min(G.W - ox, Math.round(p.roi.w))); rh = Math.max(8, Math.min(G.H - oy, Math.round(p.roi.h)));
+  }
+  let W = rw, H = rh;
+  let orig = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) orig.set(G.gray.subarray((oy + y) * G.W + ox, (oy + y) * G.W + ox + W), y * W);
+  let a = new Float32Array(orig);
+  const dark = p.polarity === 'dark' ? true : p.polarity === 'bright' ? false : autoDark(orig);
   if (dark) for (let i = 0; i < a.length; i++) a[i] = 1 - a[i];
-  if (p.bg && p.bg.on && p.bg.radius > 0) subtractBackground(a, W, H, p.bg.radius);
-  if (p.smooth && p.smooth.type === 'gauss' && p.smooth.r > 0) gaussian(a, W, H, p.smooth.r);
-  else if (p.smooth && p.smooth.type === 'median' && p.smooth.r > 0) median(a, W, H, Math.min(2, Math.round(p.smooth.r)));
+  let s = 1;            // full-image pixels per analysis pixel
+  const steps = (p.steps || []).filter((st, i) => st.on !== false && i <= upto);
+  for (const st of steps) {
+    if (st.type === 'gauss' && st.sigma > 0) gaussian(a, W, H, st.sigma);
+    else if (st.type === 'median') median(a, W, H, Math.min(2, Math.max(1, Math.round(st.r || 1))));
+    else if (st.type === 'bg' && st.radius > 0) subtractBackground(a, W, H, st.radius);
+    else if (st.type === 'clahe') { normalize(a); clahe(a, W, H, st.block || 127, st.slope || 3); }
+    else if (st.type === 'invert') { let mx = -Infinity, mn = Infinity; for (const v of a) { if (v > mx) mx = v; if (v < mn) mn = v; } for (let i = 0; i < a.length; i++) a[i] = mx + mn - a[i]; }
+    else if (st.type === 'contrast') autoContrast(a, st.clicks || 1);
+    else if (st.type === 'bandpass') { progress('FFT bandpass filter…'); bandpass(a, W, H, st.large ?? 40, st.small ?? 3, st.autoscale !== false, st.saturate !== false); }
+    else if (st.type === 'downsample' && st.factor > 0 && st.factor < 1) {
+      const nw = Math.max(8, Math.round(W * st.factor)), nh = Math.max(8, Math.round(H * st.factor));
+      a = resizeArea(a, W, H, nw, nh); orig = resizeArea(orig, W, H, nw, nh);
+      s *= W / nw; W = nw; H = nh;
+    }
+  }
   let mn = Infinity, mx = -Infinity;
   for (let i = 0; i < a.length; i++) { const v = a[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
   if (!(mx > mn)) mx = mn + 1e-6;
-  if (p.clahe && p.clahe.on) {
-    const k = 1 / (mx - mn);
-    for (let i = 0; i < a.length; i++) a[i] = (a[i] - mn) * k;
-    clahe(a, W, H, p.clahe.block || 127, p.clahe.slope || 3);
-    mn = 0; mx = 1;
-  }
   const hist = new Float64Array(256), k = 256 / (mx - mn);
   for (let i = 0; i < a.length; i++) hist[Math.min(255, Math.max(0, ((a[i] - mn) * k) | 0))]++;
-  return { a, mn, mx, hist: Array.from(hist), dark };
+  return { a, mn, mx, hist: Array.from(hist), dark, ag: { W, H, gray: orig }, s, ox, oy, rw, rh };
+}
+function normalize(a) {
+  let mn = Infinity, mx = -Infinity; for (const v of a) { if (v < mn) mn = v; if (v > mx) mx = v; }
+  const k = 1 / Math.max(1e-12, mx - mn); for (let i = 0; i < a.length; i++) a[i] = (a[i] - mn) * k;
+}
+// Area-averaging resize (ImageJ "Scale" with "Average when downsizing").
+function resizeArea(a, W, H, nw, nh) {
+  const out = new Float32Array(nw * nh), fx = W / nw, fy = H / nh;
+  for (let y = 0; y < nh; y++) {
+    const y0 = y * fy, y1 = y0 + fy;
+    for (let x = 0; x < nw; x++) {
+      const x0 = x * fx, x1 = x0 + fx; let sum = 0, wt = 0;
+      for (let yy = Math.floor(y0); yy < Math.ceil(y1); yy++) {
+        const wy = Math.min(y1, yy + 1) - Math.max(y0, yy); if (wy <= 0 || yy >= H) continue;
+        for (let xx = Math.floor(x0); xx < Math.ceil(x1); xx++) {
+          const wx = Math.min(x1, xx + 1) - Math.max(x0, xx); if (wx <= 0 || xx >= W) continue;
+          sum += a[yy * W + xx] * wx * wy; wt += wx * wy;
+        }
+      }
+      out[y * nw + x] = sum / wt;
+    }
+  }
+  return out;
+}
+// ImageJ Brightness & Contrast › Auto, pressed `clicks` times, then Apply:
+// each click halves the count threshold, so more of the histogram ends are clipped.
+function autoContrast(a, clicks) {
+  let mn = Infinity, mx = -Infinity; for (const v of a) { if (v < mn) mn = v; if (v > mx) mx = v; }
+  const bins = 256, h = new Float64Array(bins), bw = (mx - mn) / bins || 1e-12;
+  for (const v of a) h[Math.min(bins - 1, ((v - mn) / bw) | 0)]++;
+  const n = a.length, limit = n / 10;
+  const autoT = 5000 / Math.pow(2, Math.max(0, clicks - 1)), thr = n / autoT;
+  let i = -1, found = false, c;
+  do { i++; c = h[i]; if (c > limit) c = 0; found = c > thr; } while (!found && i < 255);
+  const hmin = i;
+  i = 256;
+  do { i--; c = h[i]; if (c > limit) c = 0; found = c > thr; } while (!found && i > 0);
+  const hmax = i;
+  if (hmax < hmin) return;
+  const lo = mn + hmin * bw, hi = mn + (hmax + 1) * bw, k = 1 / Math.max(1e-12, hi - lo);
+  for (let j = 0; j < a.length; j++) a[j] = Math.min(1, Math.max(0, (a[j] - lo) * k));
+}
+// ImageJ Process › FFT › Bandpass Filter: mirror-pad to a power of 2 (≥ 1.5× the image), multiply the
+// spectrum by Gaussian factors that remove structures larger than `large` px and smaller than `small` px,
+// transform back; optional autoscale with 1 % saturation.
+function bandpass(a, W, H, large, small, autoscale, saturate) {
+  let N = 2; while (N < 1.5 * Math.max(W, H)) N *= 2;
+  const re = new Float64Array(N * N), im = new Float64Array(N * N);
+  const offX = Math.floor((N - W) / 2), offY = Math.floor((N - H) / 2);
+  const mir = (v, n) => { const p = 2 * n; v = ((v % p) + p) % p; return v < n ? v : p - 1 - v; };
+  for (let y = 0; y < N; y++) { const sy = mir(y - offY, H); for (let x = 0; x < N; x++) re[y * N + x] = a[sy * W + mir(x - offX, W)]; }
+  fft2(re, im, N);
+  const fl = 2 * large / N, fs = 2 * small / N, sl = fl * fl, ss = fs * fs;
+  for (let y = 0; y < N; y++) {
+    const fy = y <= N / 2 ? y : N - y;
+    const ryl = Math.exp(-fy * fy * sl), rys = Math.exp(-fy * fy * ss);
+    for (let x = 0; x < N; x++) {
+      const fxx = x <= N / 2 ? x : N - x;
+      const f = (1 - ryl * Math.exp(-fxx * fxx * sl)) * rys * Math.exp(-fxx * fxx * ss);
+      re[y * N + x] *= f; im[y * N + x] *= f;
+    }
+  }
+  // inverse FFT via conjugation
+  for (let i = 0; i < im.length; i++) im[i] = -im[i];
+  fft2(re, im, N);
+  const k = 1 / (N * N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = re[(y + offY) * N + x + offX] * k;
+  if (autoscale) {
+    let lo, hi;
+    if (saturate) { const t = a.slice().sort(); lo = t[Math.floor(t.length * 0.005)]; hi = t[Math.min(t.length - 1, Math.floor(t.length * 0.995))]; }
+    else { lo = Infinity; hi = -Infinity; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+    const kk = 1 / Math.max(1e-12, hi - lo);
+    for (let i = 0; i < a.length; i++) a[i] = Math.min(1, Math.max(0, (a[i] - lo) * kk));
+  }
 }
 // Particles are usually the minority phase: if most pixels are bright, the particles are dark.
 function autoDark(gray) {
@@ -216,7 +330,7 @@ function clahe(a, W, H, block, slope) {
 
 // ---------------------------------------------------------------- thresholding
 function threshold(p, P) {
-  const { W, H } = G, a = P.a, N = W * H;
+  const { W, H } = AG, a = P.a, N = W * H;
   const bin = new Uint8Array(N);
   const t = p.thr;
   if (t.local && t.local.on) {
@@ -456,7 +570,7 @@ function minMaxFilter(a, W, H, r, isMax) {
 
 // ---------------------------------------------------------------- binary operations
 function binaryOps(src, o) {
-  const { W, H } = G;
+  const { W, H } = AG;
   let b = new Uint8Array(src);
   for (let i = 0; i < (o.close || 0); i++) { morph(b, W, H, true); morph(b, W, H, false); }
   if (o.fillHoles) fillHoles(b, W, H);
@@ -481,8 +595,10 @@ function morph(b, W, H, dil) {
     for (let x = 0; x < W; x++) b[o + x] = dil ? (t[u + x] | t[o + x] | t[d + x]) : (t[u + x] & t[o + x] & t[d + x]);
   }
 }
-function fillHoles(b, W, H) {
-  const seen = new Uint8Array(W * H), st = new Int32Array(W * H);
+// Fill holes inside particles. Unlike a plain fill, a "hole" larger than maxFrac of the region is left
+// alone: a closed frame or scale-bar box around the image must not turn everything into one particle.
+function fillHoles(b, W, H, maxFrac = 0.005) {
+  const N = W * H, seen = new Uint8Array(N), st = new Int32Array(N);
   let sp = 0;
   const push = (i) => { if (!b[i] && !seen[i]) { seen[i] = 1; st[sp++] = i; } };
   for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
@@ -491,7 +607,18 @@ function fillHoles(b, W, H) {
     const i = st[--sp], x = i % W, y = (i / W) | 0;
     if (x > 0) push(i - 1); if (x < W - 1) push(i + 1); if (y > 0) push(i - W); if (y < H - 1) push(i + W);
   }
-  for (let i = 0; i < b.length; i++) if (!b[i] && !seen[i]) b[i] = 1;
+  const maxHole = Math.max(16, N * maxFrac);
+  for (let s0 = 0; s0 < N; s0++) {
+    if (b[s0] || seen[s0]) continue;
+    // one enclosed background region (4-connected)
+    let n = 0, top = 0; seen[s0] = 2; st[n++] = s0;
+    while (top < n) {
+      const i = st[top++], x = i % W, y = (i / W) | 0;
+      const nb = [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1];
+      for (const q of nb) if (q >= 0 && !b[q] && !seen[q]) { seen[q] = 2; st[n++] = q; }
+    }
+    if (n <= maxHole) for (let k = 0; k < n; k++) b[st[k]] = 1;
+  }
 }
 // Exact Euclidean distance map (to the nearest background pixel).
 function edm(b, W, H) {
@@ -602,11 +729,14 @@ function watershed(b, W, H, tol) {
 }
 
 // ---------------------------------------------------------------- manual edits
-function applyEdits(bin, ed) {
+function applyEdits(bin, ed, P) {
   if (!ed || (!ed.adds?.length && !ed.cuts?.length)) return bin;
-  const { W, H } = G, b = new Uint8Array(bin);
-  for (const poly of ed.adds || []) fillPoly(b, W, H, poly);
-  for (const line of ed.cuts || []) {
+  const { W, H } = AG, b = new Uint8Array(bin);
+  // edits are stored in full-image pixels; convert to the analysis grid
+  const conv = (arr) => arr.map((v, i) => (i % 2 ? v - P.oy : v - P.ox) / P.s);
+  for (const poly of ed.adds || []) fillPoly(b, W, H, conv(poly));
+  for (const line0 of ed.cuts || []) {
+    const line = conv(line0);
     for (let i = 0; i + 3 < line.length; i += 2) {
       const x0 = line[i], y0 = line[i + 1], x1 = line[i + 2], y1 = line[i + 3];
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
@@ -640,7 +770,7 @@ function fillPoly(b, W, H, pts) {
 // Row layout of one particle (all in pixels): see COLS below.
 const COLS = ['area', 'perim', 'feret', 'minFeret', 'feretAngle', 'major', 'minor', 'angle', 'cx', 'cy', 'bx', 'by', 'bw', 'bh', 'hullArea', 'mean', 'min', 'max', 'sd', 'edge'];
 function measureAll(b, minPx) {
-  const { W, H, gray } = G, N = W * H;
+  const { W, H, gray } = AG, N = W * H;
   const lab = new Int32Array(N), st = new Int32Array(N);
   const rows = [], vlist = [], offs = [0];
   let id = 0;
@@ -758,19 +888,22 @@ function feret(h) {
 }
 
 // ---------------------------------------------------------------- previews
-function previews(P, bin, maxDim) {
-  const { W, H } = G;
-  const f = Math.max(1, Math.ceil(Math.max(W, H) / maxDim));
-  const w = Math.ceil(W / f), h = Math.ceil(H / f);
-  const proc = new Uint8Array(w * h), mask = new Uint8Array(w * h);
-  const k = 255 / (P.mx - P.mn);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0, m = 0, n = 0;
-    for (let yy = y * f; yy < Math.min(H, y * f + f); yy++) for (let xx = x * f; xx < Math.min(W, x * f + f); xx++) { const i = yy * W + xx; s += P.a[i]; m += bin[i]; n++; }
-    proc[y * w + x] = Math.max(0, Math.min(255, (s / n - P.mn) * k));
-    mask[y * w + x] = Math.round(m / n * 255);
-  }
-  return { w, h, proc, mask };
+// downsampled previews: the prepared image (PV, maybe after a chosen step) and the threshold mask (P)
+function previews(PV, bin, maxDim, P) {
+  const one = (src, W, H, conv) => {
+    const f = Math.max(1, Math.ceil(Math.max(W, H) / maxDim));
+    const w = Math.ceil(W / f), h = Math.ceil(H / f), out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let sum = 0, n = 0;
+      for (let yy = y * f; yy < Math.min(H, y * f + f); yy++) for (let xx = x * f; xx < Math.min(W, x * f + f); xx++) { sum += src[yy * W + xx]; n++; }
+      out[y * w + x] = conv(sum / n);
+    }
+    return { w, h, out };
+  };
+  const k = 255 / (PV.mx - PV.mn);
+  const pr = one(PV.a, PV.ag.W, PV.ag.H, (v) => Math.max(0, Math.min(255, (v - PV.mn) * k)));
+  const mk = one(bin, P.ag.W, P.ag.H, (v) => Math.round(v * 255));
+  return { w: pr.w, h: pr.h, proc: pr.out, mw: mk.w, mh: mk.h, mask: mk.out };
 }
 
 // ---------------------------------------------------------------- HRTEM: FFT, line profile

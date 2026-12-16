@@ -10,6 +10,7 @@ import * as P from './panels.js';
 import * as MK from './markup.js';
 import * as LY from './layers.js';
 import * as PT from './particles.js';
+import { rsection, resetScope, scopeDef } from './scopes.js';
 
 export const DOCK_TABS = [
   ['favorites', 'star', 'Favorites'], ['auto', 'auto', 'Auto'], ['light', 'light', 'Light'], ['color', 'color', 'Color'],
@@ -62,10 +63,10 @@ function itemsFor(tab) {
     case 'color': return [...['temp', 'tint', 'vibrance', 'saturation'].map((k) => sliderItem('color.' + k)),
       sheetItem('mixer', 'Mixer', 'mixer', () => P.secMixer()), sheetItem('grading', 'Grading', 'grade', () => P.secGrading())];
     case 'effects': return ['clarity', 'definition', 'texture', 'dehaze', 'vignette', 'vigMid', 'grain', 'grainSize'].map((k) => sliderItem('effects.' + k));
-    case 'curves': return [sheetItem('curves', 'Curves', 'curves', () => el('div', { class: 'sect' }, P.curvesEditor())), sheetItem('levels', 'Levels', 'levels', () => el('div', { class: 'sect' }, P.levelsEditor()))];
+    case 'curves': return [sheetItem('curves', 'Curves', 'curves', () => rsection('Curves', 'curves.curves', undefined, P.curvesEditor())), sheetItem('levels', 'Levels', 'levels', () => rsection('Levels', 'levels', undefined, P.levelsEditor()))];
     case 'astro': return [sheetItem('source', 'Data', 'source', () => P.secAstroSource()), sliderItem('astro.hot'),
       sheetItem('gradient', 'Gradient', 'gradient', () => P.secAstroGradient()), sheetItem('neutral', 'Neutralize', 'neutral', () => P.secAstroNeutral()),
-      sheetItem('stretch', 'Stretch', 'astro', () => P.secAstroStretch()), sheetItem('alevels', 'Levels', 'levels', () => el('div', { class: 'sect' }, P.levelsEditor())),
+      sheetItem('stretch', 'Stretch', 'astro', () => P.secAstroStretch()), sheetItem('alevels', 'Levels', 'levels', () => rsection('Levels', 'levels', undefined, P.levelsEditor())),
       sliderItem('astro.scnr'), sliderItem('astro.star')];
     case 'masks': {
       if (!dk.sub) return [...s.masks.map((m) => ({ id: 'm:' + m.id, kind: 'sub', sub: m.id, label: m.name.replace(/^Mask \d+ · /, ''), color: m.color, off: !m.on })),
@@ -81,11 +82,10 @@ function itemsFor(tab) {
       return [action('hmode', h.mode === 'heal' ? 'Heal' : 'Clone', h.mode === 'heal' ? 'heal' : 'clone', () => { h.mode = h.mode === 'heal' ? 'clone' : 'heal'; if (sel) { sel.mode = h.mode; P.syncHeal([sel]); } render(); toast(h.mode === 'heal' ? 'Heal: blends color and brightness' : 'Clone: copies exactly'); }),
         custom('hsize', 'Size', 4, 300, 1, 40, () => sel ? sel.r : h.size, (v, f) => { if (sel) { const old = { ...sel }; sel.r = Math.max(1, v); if (f) P.syncHeal([old, sel]); else emit('overlay'); } else h.size = v; }),
         custom('hfeather', 'Feather', 0, 100, 1, 50, () => sel ? sel.feather : h.feather, (v, f) => { if (sel) { const old = { ...sel }; sel.feather = v; if (f) P.syncHeal([old, sel]); } else h.feather = v; }),
-        action('hdel', 'Delete spot', 'trash', () => { if (sel) { const old = s.heal.splice(A.selSpot, 1); A.selSpot = null; P.syncHeal(old); render(); } else toast('Tap a spot first to select it.'); }),
-        action('hclear', 'Clear all', 'reset', () => { const old = s.heal.slice(); s.heal = []; A.selSpot = null; P.syncHeal(old); render(); })];
+        action('hdel', 'Delete spot', 'trash', () => { if (sel) { const old = s.heal.splice(A.selSpot, 1); A.selSpot = null; P.syncHeal(old); render(); } else toast('Tap a spot first to select it.'); })];
     }
     case 'crop': return [sheetItem('aspect', 'Aspect', 'crop', () => P.secAspect()), sheetItem('rotate', 'Rotate', 'rotr', () => P.secRotate()),
-      sliderItem('geometry.angle'), sliderItem('geometry.vPersp', { label: 'Vertical' }), sliderItem('geometry.hPersp', { label: 'Horizontal' }), action('creset', 'Reset', 'reset', () => P.resetCrop())];
+      sliderItem('geometry.angle'), sliderItem('geometry.vPersp', { label: 'Vertical' }), sliderItem('geometry.hPersp', { label: 'Horizontal' })];
     case 'detail': return ['sharpness', 'noise', 'colorNoise'].map((k) => sliderItem('detail.' + k));
     case 'lens': return ['caR', 'caB', 'defringe', 'distortion', 'vigCorr'].map((k) => sliderItem('lens.' + k, { label: { caR: 'Red fringe', caB: 'Blue fringe', defringe: 'Defringe', distortion: 'Distortion', vigCorr: 'Vignette fix' }[k] }));
     case 'markup': {
@@ -118,8 +118,10 @@ function itemsFor(tab) {
 
 // every group gets a Reset button at the end (not inside a single mask or layer)
 function withReset(items) {
-  if (dk.sub || ['crop', 'heal'].includes(dk.tab) || !P.resetLabel(dk.tab)) return items;
-  return [...items, action('greset', 'Reset', 'reset', () => P.resetGroup(dk.tab))];
+  if (dk.sub && dk.tab === 'masks') return [...items, action('subreset', 'Reset', 'reset', () => resetScope('mask', dk.sub))];
+  if (dk.sub && dk.tab === 'layers') return [...items, action('subreset', 'Reset', 'reset', () => resetScope('layer', dk.sub))];
+  if (dk.sub || !scopeDef(dk.tab)) return items;
+  return [...items, action('greset', 'Reset', 'reset', () => resetScope(dk.tab))];
 }
 
 // ---------------------------------------------------------------- render
@@ -147,12 +149,7 @@ export function render() {
   const pins = el('div', { class: 'dpins' });
   if (dk.tab) {
     const t = DOCK_TABS.find((x) => x[0] === dk.tab);
-    const pb = el('button', { class: 'dpin', onclick: () => { if (pb._long) { pb._long = false; return; } dk.tab = null; dk.sub = null; dk.item = null; syncTab(); render(); } }, icon(t[1], 22), el('span', {}, t[2]));
-    let lt = 0;
-    pb.addEventListener('pointerdown', () => { pb._long = false; lt = setTimeout(() => { pb._long = true; P.resetGroup(dk.tab); }, 650); });
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) pb.addEventListener(ev, () => clearTimeout(lt));
-    pb.addEventListener('contextmenu', (e) => e.preventDefault());
-    pins.append(pb);
+    pins.append(el('button', { class: 'dpin', onclick: () => { dk.tab = null; dk.sub = null; dk.item = null; syncTab(); render(); } }, icon(t[1], 22), el('span', {}, t[2])));
   }
   if (dk.sub) {
     const it = (dk.tab === 'masks' ? A.S.masks.map((m) => ({ sub: m.id, label: m.name.replace(/^Mask \d+ · /, ''), color: m.color })) : A.S.layers.map((L) => ({ sub: L.id, label: L.name, thumb: A.layerImg[L.id]?.preview }))).find((x) => x.sub === dk.sub);
@@ -299,6 +296,10 @@ function showSheet(it) {
     el('button', { class: 'iconbtn', 'aria-label': 'Close', onclick: () => { dk.item = null; render(); } }, icon('close', 18)));
   const body = el('div', { class: 'sbody' });
   try { body.append(it.build()); } catch (e) { console.error(e); body.append(hint('Error: ' + e.message)); }
+  // the panel's own Reset goes into the sheet's title bar (saves a row, so Curves/Levels still fit)
+  const first = body.firstElementChild?.matches?.('.sect') ? body.firstElementChild : body.firstElementChild?.firstElementChild;
+  const tr = first?.matches?.('.sect') ? first.querySelector(':scope > .sect-tr') : null;
+  if (tr) { const rb = tr.querySelector('.sreset'); if (rb) head.insertBefore(rb, head.children[1]); tr.remove(); }
   sheet.append(head, body);
   sheet.classList.add('show');
   sheet.classList.toggle('collapsed', dk.collapsed);

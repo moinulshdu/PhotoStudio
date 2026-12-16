@@ -261,7 +261,7 @@ export class Engine {
       ['uSrc', '1i', 0], ['uBlur0', '1i', 1], ['uBlur1', '1i', 2], ['uBlur2', '1i', 3], ['uMasks', '1i', 4], ['uLut', '1i', 5], ['uCmap', '1i', 6],
       ['uSrcSize', '2f', [this.W, this.H]], ['uCanvas', '2f', [view.w, view.h]], ['uViewOff', '2f', [view.offX, view.offY]],
       ['uViewScale', '1f', view.scale], ['uOutSize', '2f', [view.outW, view.outH]], ['uSourceMode', '1f', view.sourceMode ? 1 : 0],
-      ['uLod', '1f', lod], ['uTexel', '2f', [step / this.W, step / this.H]], ['uStage', '1i', view.stage || 0], ['uGradView', '1f', view.gradView || 1],
+      ['uLod', '1f', lod], ['uTexel', '2f', [step / this.W, step / this.H]], ['uPixelated', '1f', view.pixelated && srcPerPx < 1 ? 1 : 0], ['uStage', '1i', view.stage || 0], ['uGradView', '1f', view.gradView || 1],
       ['uOverlay', '1i', view.overlay ?? -1], ['uOverlayCol', '4f', view.overlayCol || [1, 0.2, 0.3, 0.55]],
       ['uClip', '1f', view.clip ? 1 : 0], ['uChannel', '1i', view.channel || 0], ['uBg', '3f', view.bg || [0.11, 0.11, 0.12]],
     ]);

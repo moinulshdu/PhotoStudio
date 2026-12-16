@@ -91,6 +91,14 @@ export function setImage(img) {
 
 // ---------------------------------------------------------------- rendering
 let raf = 0, idleTimer = 0, histTimer = 0;
+// Zoomed in past 100 %: show each pixel as a crisp square (like ImageJ) for grayscale/scientific images
+// or in the Particles and Science tabs; color photos stay smooth. View › Sharp pixels changes it.
+export function sharpPixels() {
+  const pref = localStorage.getItem('ps.sharpPixels');
+  if (pref === 'on') return true;
+  if (pref === 'off') return false;
+  return A.tab === 'particles' || A.tab === 'science' || A.img?.info?.channels === 1;
+}
 export function requestRender(interactive = false) {
   if (interactive) {
     A.interacting = true;
@@ -143,8 +151,8 @@ function renderNow() {
   if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
   const overlay = A.tab === 'masks' && A.selMask && getMask(A.selMask)?.showOverlay ? getMask(A.selMask).slot : -1;
   e.draw(u, {
-    w: cw, h: ch, offX: m.offX * k, offY: m.offY * k, scale: m.scale * k, outW: m.G.outW, outH: m.G.outH, invS: m.G.rotS[2],
-    overlay, clip: A.clip, channel: A.channel, stage: A.stageView || 0, gradView: A.gradView || 1,
+    w: cw, h: ch, offX: Math.round(m.offX * k), offY: Math.round(m.offY * k), scale: m.scale * k, outW: m.G.outW, outH: m.G.outH, invS: m.G.rotS[2],
+    overlay, clip: A.clip, channel: A.channel, stage: A.stageView || 0, gradView: A.gradView || 1, pixelated: sharpPixels(),
     bg: A.night ? [0.03, 0.01, 0.01] : [0.075, 0.078, 0.086],
   });
   if (A._pickPixel) { const p = A._pickPixel; A._pickPixel = null; p.resolve(e.readScreenPixel(Math.round(p.x * k), Math.round(p.y * k))); }

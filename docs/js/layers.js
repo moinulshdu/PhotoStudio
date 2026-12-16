@@ -5,6 +5,7 @@ import { el, section, button, sliderRow, segmented, toggle, hint, toast, busy } 
 import { uid } from './panels.js';
 import { openFile } from './loader.js';
 import { halfTable } from './half.js';
+import { rsection } from './scopes.js';
 import { boost } from './params.js';
 
 export const LAYER_ADJ = [['exposure', 'Exposure', -3, 3, 0.01], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'],
@@ -275,7 +276,7 @@ export function secLayerShape(L) {
     L.shape = k; commit(); requestRender(); emit('refresh');
   } }, label));
   const sl = (k, label) => sliderRow({ label, min: 0, max: 45, step: 1, def: 0, fmt: (v) => Math.round(v) + '%' }, () => (ins[k] || 0) * 100, (v, f) => { ins[k] = v / 100; requestRender(); if (f) commit(); });
-  return section('Shape & crop', chips,
+  return rsection('Shape & crop', 'layer.shape', L.id, chips,
     A.layerDrawing ? hint('Now draw the outline on the photo with one finger (or the mouse).') : null,
     L.shape !== 'free' ? el('div', {}, sl('l', 'Crop left'), sl('r', 'Crop right'), sl('t', 'Crop top'), sl('b', 'Crop bottom')) : el('div', { class: 'row' }, button('Redraw outline', () => { A.layerDrawing = true; emit('refresh'); })),
     sliderRow({ label: 'Border', min: 0, max: 30, step: 1, def: 0 }, () => L.border || 0, (v, f) => { L.border = v; requestRender(); if (f) commit(); }),
@@ -283,7 +284,7 @@ export function secLayerShape(L) {
 }
 export function secLayerArrange(L) {
   const i = A.S.layers.indexOf(L);
-  return section('Arrange',
+  return rsection('Arrange', 'layer.arrange', L.id,
     sliderRow({ label: 'Opacity', min: 0, max: 100, step: 1, def: 100, fmt: (v) => Math.round(v) + '%' }, () => L.opacity, (v, f) => { L.opacity = v; requestRender(); if (f) commit(); }),
     sliderRow({ label: 'Rotation', min: -180, max: 180, step: 0.5, def: 0, fmt: (v) => v.toFixed(1) + '°' }, () => (L.rot || 0) * 180 / Math.PI, (v, f) => { L.rot = v * Math.PI / 180; requestRender(); if (f) commit(); }),
     el('div', { class: 'row' },
@@ -299,12 +300,12 @@ export function secLayerAdjust(L) {
   const wrap = el('div');
   for (const [k, label, min = -100, max = 100, step = 1] of LAYER_ADJ)
     wrap.append(sliderRow({ label, min, max, step, def: 0, fmt: k === 'exposure' ? (v) => (v > 0 ? '+' : '') + v.toFixed(2) + ' EV' : undefined }, () => L.adj[k] || 0, (v, f) => { L.adj[k] = v; requestRender(); if (f) commit(); }));
-  return section('Adjust this layer', wrap, el('div', { class: 'row-end' }, button('Reset', () => { for (const [k] of LAYER_ADJ) L.adj[k] = 0; commit(); requestRender(); emit('refresh'); })));
+  return rsection('Adjust this layer', 'layer.adjust', L.id, wrap);
 }
 export function tabLayers() {
   const wrap = el('div', {}, secLayerList());
   const L = selLayer();
-  if (L) wrap.append(secLayerArrange(L), secLayerShape(L), secLayerAdjust(L));
+  if (L) wrap.append(rsection('Selected: ' + L.name, 'layer', L.id, hint('Reset here clears this layer’s shape, opacity, rotation, flip and adjustments (its position and size stay).')), secLayerArrange(L), secLayerShape(L), secLayerAdjust(L));
   return wrap;
 }
 void toggle;

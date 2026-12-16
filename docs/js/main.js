@@ -1,5 +1,5 @@
 // Photo Studio — wiring: top bar, menus, tabs, keyboard, files, install.
-import { A, on, emit, initEngine, openImage, requestRender, undo, redo, canUndo, canRedo, setZoom, saveSoon, commit } from './core.js';
+import { A, on, emit, initEngine, openImage, requestRender, undo, redo, canUndo, canRedo, setZoom, saveSoon, commit, sharpPixels } from './core.js';
 import { initInteraction } from './interact.js';
 import { TABS, buildTab, toggleAuto, resetGroup, resetLabel } from './panels.js';
 import { el, icon, toast, modal } from './ui.js';
@@ -119,7 +119,7 @@ function menus() {
     ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], '-', ['Copy edits…', D.copyDialog, 'Ctrl+Shift+C'], ['Paste edits', () => D.pasteEdits(), 'Ctrl+Shift+V'], '-',
       ['Snapshots…', D.snapshotsDialog], ['Presets…', D.presetsDialog], '-', ['Reset all edits…', D.resetAll]]],
     ['View', [['Fit to screen', () => setZoom('fit'), '0'], ['Actual size (100%)', () => setZoom('100'), '1'], '-',
-      ['Histogram', toggleHist, 'H', () => A.showHist], ['Move & resize histogram', histEdit], ['Reset histogram position', histResetPos], '-', ['Clipping warnings', toggleClip, 'J', () => A.clip], ['Night mode (red screen)', toggleNight, 'N', () => A.night], '-', ['Full screen', fullscreen]]],
+      ['Histogram', toggleHist, 'H', () => A.showHist], ['Move & resize histogram', histEdit], ['Reset histogram position', histResetPos], '-', ['Clipping warnings', toggleClip, 'J', () => A.clip], ['Sharp pixels when zoomed in', toggleSharp, null, () => sharpPixels()], ['Night mode (red screen)', toggleNight, 'N', () => A.night], '-', ['Full screen', fullscreen]]],
     ['Tools', [['Create Desktop Shortcut', D.desktopShortcut], ['Install on phone…', D.installDialog], '-', ['Clear saved edits…', D.clearStorage]]],
     ['Help', [['User Manual', () => D.helpDialog('manual')], ['Quick Start', () => D.helpDialog('quick')], ['How It Was Built', () => D.helpDialog('built')], ['Keyboard Shortcuts', () => D.helpDialog('shortcuts')],
       ['Troubleshooting', () => D.helpDialog('trouble')], ['Limitations', () => D.helpDialog('limits')], ['Privacy & Safety', () => D.helpDialog('privacy')], ['Python Packages Check', D.packagesDialog], '-', ['About Photo Studio', () => D.helpDialog('about')]]],
@@ -168,6 +168,7 @@ function phoneMenu() {
   wrap.append(el('div', { class: 'small muted center' }, 'Version ' + APP_VERSION));
 }
 function toggleHist() { A.showHist = !A.showHist; localStorage.setItem('ps.hist', A.showHist ? '1' : '0'); $('hist').classList.toggle('hidden', !A.showHist); requestRender(); }
+function toggleSharp() { const on = !sharpPixels(); localStorage.setItem('ps.sharpPixels', on ? 'on' : 'off'); requestRender(); toast(on ? 'Zoomed in, each pixel shows as a sharp square (like ImageJ)' : 'Zoomed in, pixels are smoothed (like a photo editor)'); }
 function toggleClip() { A.clip = !A.clip; requestRender(); toast(A.clip ? 'Clipping warnings on: red = pure white, blue = pure black' : 'Clipping warnings off'); }
 function toggleNight() { A.night = !A.night; document.body.classList.toggle('night', A.night); requestRender(); }
 function fullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); }

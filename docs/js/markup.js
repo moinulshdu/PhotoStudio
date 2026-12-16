@@ -4,6 +4,7 @@
 import { A, emit, commit, requestRender, screenToOut, viewMetrics } from './core.js';
 import { el, icon, section, button, sliderRow, segmented, toggle, hint, toast, modal, ask } from './ui.js';
 import { uid } from './panels.js';
+import { rsection } from './scopes.js';
 
 export const COLORS = ['#ffffff', '#000000', '#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#0a84ff', '#af52de', '#ff2d92', '#8e8e93'];
 export const FONTS = { sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'ui-monospace, Menlo, Consolas, monospace', hand: '"Bradley Hand", "Segoe Print", "Comic Sans MS", cursive' };
@@ -233,7 +234,7 @@ export function secMarkupStyle() {
   for (const c of COLORS) colors.append(el('button', { class: 'sw' + ((it?.color || t.color) === c ? ' on' : ''), style: { background: c }, 'aria-label': c, onclick: () => { apply('color', c); emit('refresh'); } }));
   const isText = it ? it.type === 'text' : t.tool === 'text';
   const isImg = it?.type === 'image';
-  return section(it ? 'Selected item' : 'Style', isImg ? null : colors,
+  return rsection(it ? 'Selected item' : 'Style for new items', it ? 'markup.item' : 'markup.style', it?.id, isImg ? null : colors,
     isImg ? el('div', { class: 'row' }, el('span', { class: 'small muted' }, 'Ink color:'), ...['', '#000000', '#ffffff', '#0a84ff', '#ff3b30'].map((c) => el('button', { class: 'sw' + ((it.tint || '') === c ? ' on' : ''), style: { background: c || 'linear-gradient(135deg,#fff 45%,#f33 50%,#fff 55%)' }, onclick: () => { it.tint = c || null; commit(); requestRender(); emit('refresh'); } }))) : null,
     !isText && !isImg ? sliderRow({ label: 'Thickness', min: 1, max: 40, step: 1, def: 6 }, () => Math.round((it?.width ?? t.width) * 1000), (v, f) => apply('width', v / 1000, f)) : null,
     isText ? sliderRow({ label: 'Text size', min: 1, max: 30, step: 0.5, def: 5 }, () => (it?.size ?? t.size) * 100, (v, f) => apply('size', v / 100, f)) : null,
@@ -246,7 +247,7 @@ export function secMarkupStyle() {
       button('Duplicate', () => { const c = JSON.parse(JSON.stringify(it)); c.id = uid(); moveItemCopy(c); A.S.markup.push(c); A.selMark = c.id; commit(); requestRender(); emit('refresh'); }),
       button('To front', () => { A.S.markup = [...A.S.markup.filter((x) => x !== it), it]; commit(); requestRender(); }),
       it.type === 'text' ? button('Edit text', () => editText(it)) : null) : null,
-    !it && A.S.markup.length ? el('div', { class: 'row-end' }, button('Remove all markup', () => { A.S.markup = []; A.selMark = null; commit(); requestRender(); emit('refresh'); })) : null);
+    null);
 }
 function moveItemCopy(c) { moveItem(c, 0.02, 0.02); }
 export function deleteSelected() {

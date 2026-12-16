@@ -33,6 +33,7 @@ const ASSETS = [
   './js/main.js',
   './js/markup.js',
   './js/panels.js',
+  './js/scopes.js',
   './js/particles-worker.js',
   './js/particles.js',
   './js/params.js',

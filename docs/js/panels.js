@@ -9,6 +9,7 @@ import { buildUniforms } from './params.js';
 import * as MK from './markup.js';
 import * as LY from './layers.js';
 import { tabParticles } from './particles.js';
+import { rsection, resetScope, scopeDef } from './scopes.js';
 
 export const TABS = [
   ['favorites', 'star', 'Favorites'], ['auto', 'auto', 'Auto'], ['light', 'light', 'Light'], ['color', 'color', 'Color'],
@@ -94,7 +95,7 @@ function tabAuto() { return el('div', {}, secAuto(), secFilters(), secPresets())
 export function secAuto() {
   const s = A.S;
   const autoBtn = el('button', { class: 'bigtoggle' + (s.auto.on ? ' on' : ''), onclick: () => toggleAuto() }, icon('auto', 22), el('span', {}, s.auto.on ? 'Auto is on' : 'Auto'));
-  return section('', autoBtn, s.auto.on ? slider('auto.strength') : hint('One tap gives a balanced starting point. You can still adjust everything.'),
+  return rsection('Auto', 'auto.auto', undefined, autoBtn, s.auto.on ? slider('auto.strength') : hint('One tap gives a balanced starting point. You can still adjust everything.'),
     s.auto.on ? el('div', { class: 'row-end' }, button('Recalculate', () => { s.auto.values = runAuto(); commit(); requestRender(); emit('settings'); })) : null);
 }
 export function secFilters() {
@@ -106,7 +107,7 @@ export function secFilters() {
     grid.append(tile);
     setTimeout(() => drawThumb(cv, i), 30 + i * 15);
   });
-  return section('Filters', grid, s.filter.type ? slider('filter.strength') : null);
+  return rsection('Filters', 'auto.filter', undefined, grid, s.filter.type ? slider('filter.strength') : null);
 }
 export function secPresets() {
   const plist = el('div', { class: 'chips' });
@@ -158,7 +159,7 @@ function tabEffects() { return el('div', {}, ...sliders('effects.clarity', 'effe
 function tabDetail() { return el('div', {}, ...sliders('detail.sharpness', 'detail.noise', 'detail.colorNoise'), hint('Tip: double-tap the photo to view at 100% when judging sharpness and noise.')); }
 function tabLens() { return el('div', {}, ...sliders('lens.caR', 'lens.caB', 'lens.defringe', 'lens.distortion', 'lens.vigCorr'), hint('Chromatic aberration shows as colored fringes near the frame edges. Move the sliders while zoomed in on a corner.')); }
 
-function tabColor() { return el('div', {}, section('', ...sliders('color.temp', 'color.tint', 'color.vibrance', 'color.saturation')), secMixer(), secGrading()); }
+function tabColor() { return el('div', {}, rsection('White balance & saturation', 'color.basic', undefined, ...sliders('color.temp', 'color.tint', 'color.vibrance', 'color.saturation')), secMixer(), secGrading()); }
 export function secMixer() {
   const s = A.S;
   A.mixBand ??= 5;
@@ -168,7 +169,7 @@ export function secMixer() {
   const b = A.mixBand;
   const mk = (key, label, track) => sliderRow({ label: `${label}`, min: -100, max: 100, step: 1, def: 0 }, () => s.hsl[key][b], (v, f) => { s.hsl[key][b] = v; changed(f); }, { track });
   body.append(el('div', { class: 'bandname' }, HSL_BANDS[b][0]), mk('h', 'Hue'), mk('s', 'Saturation'), mk('l', 'Luminance'));
-  return section('Color Mixer', chips, body, el('div', { class: 'row-end' }, button('Reset mixer', () => { s.hsl = defaultSettings().hsl; commit(); requestRender(); emit('refresh'); })));
+  return rsection('Color Mixer', 'color.mixer', undefined, chips, body, el('div', { class: 'row-end' }, button(`Reset ${HSL_BANDS[b][0]} only`, () => resetScope('color.mixband', [b, HSL_BANDS[b][0]]))));
 }
 export function secGrading() {
   const s = A.S;
@@ -176,17 +177,18 @@ export function secGrading() {
   const z = A.gradeZone;
   const g = s.grade[z];
   const hueTrack = 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)';
-  return (section('Color Grading',
+  return (rsection('Color Grading', 'color.grading', undefined,
     segmented([['sh', 'Shadows'], ['mid', 'Midtones'], ['hi', 'Highlights']], () => A.gradeZone, (v) => { A.gradeZone = v; emit('refresh'); }),
     sliderRow({ label: 'Hue', min: 0, max: 360, step: 1, def: { sh: 220, mid: 35, hi: 45 }[z], fmt: (v) => Math.round(v) + '°' }, () => g.h, (v, f) => { g.h = v; changed(f); }, { cls: 'hue', track: hueTrack }),
     sliderRow({ label: 'Saturation', min: 0, max: 100, step: 1, def: 0 }, () => g.s, (v, f) => { g.s = v; changed(f); }),
     sliderRow({ label: 'Luminance', min: -100, max: 100, step: 1, def: 0 }, () => g.l, (v, f) => { g.l = v; changed(f); }),
-    slider('grade.blending'), slider('grade.balance')));
+    slider('grade.blending'), slider('grade.balance'),
+    el('div', { class: 'row-end' }, button(`Reset ${{ sh: 'Shadows', mid: 'Midtones', hi: 'Highlights' }[z]} only`, () => resetScope('color.gradezone', z)))));
 }
 
 // ---- Curves & Levels
 function tabCurves() {
-  return el('div', {}, section('Curves', curvesEditor()), section('Levels', levelsEditor()));
+  return el('div', {}, rsection('Curves', 'curves.curves', undefined, curvesEditor()), rsection('Levels', 'levels', undefined, levelsEditor()));
 }
 
 export function curvesEditor() {
@@ -194,7 +196,7 @@ export function curvesEditor() {
   const wrap = el('div', { class: 'curves' });
   const seg = segmented([['master', 'RGB'], ['r', 'Red'], ['g', 'Green'], ['b', 'Blue']], () => A.curveCh, (v) => { A.curveCh = v; draw(); });
   const cv = el('canvas', { class: 'curvecv' });
-  wrap.append(seg, cv, el('div', { class: 'row-end' }, el('span', { class: 'small muted' }, 'Tap to add a point · drag off to remove'), button('Reset', () => { A.S.curves[A.curveCh] = [[0, 0], [1, 1]]; changed(true); draw(); })));
+  wrap.append(seg, cv, el('div', { class: 'row-end' }, el('span', { class: 'small muted' }, 'Tap to add a point · drag off to remove'), button('Reset channel', () => resetScope('curves.channel', A.curveCh))));
   let hist = null;
   const loadHist = () => { try { const { data } = stageImage({ stage: 3, size: 200, float: false }); hist = histogram(data, false); } catch { hist = null; } draw(); };
   setTimeout(loadHist, 50);
@@ -203,7 +205,7 @@ export function curvesEditor() {
   function draw() {
     const W = size(), k = devicePixelRatio, g = cv.getContext('2d');
     g.setTransform(k, 0, 0, k, 0, 0);
-    g.fillStyle = '#16171a'; g.fillRect(0, 0, W, W);
+    g.clearRect(0, 0, W, W); g.fillStyle = 'rgba(16,17,20,0.62)'; g.fillRect(0, 0, W, W);
     if (hist) {
       const H = A.curveCh === 'master' ? hist.L : hist[A.curveCh.toUpperCase()];
       let mx = 0; for (let i = 1; i < 255; i++) mx = Math.max(mx, H[i]);
@@ -288,7 +290,7 @@ export function levelsEditor() {
     el('div', { class: 'row-end' },
       toggle('Log', () => A.lvLog, (v) => { A.lvLog = v; draw(); }),
       button('Auto', () => autoLevelsChannel()),
-      button('Reset', () => { Object.assign(L(), { lo: 0, hi: 1, gamma: 1, olo: 0, ohi: 1 }); changed(true); draw(); })));
+      button('Reset channel', () => resetScope('levels.channel', A.lvCh))));
   function autoLevelsChannel() {
     if (!hist) return;
     const H = A.lvCh === 'm' ? hist.L : hist[A.lvCh.toUpperCase()];
@@ -302,41 +304,48 @@ export function levelsEditor() {
   }
   function size(c, h) { const w = c.clientWidth || 300; c.width = w * devicePixelRatio; c.height = h * devicePixelRatio; c.style.height = h + 'px'; return w; }
   const colors = { m: '#ddd', r: '#ff6b6b', g: '#6bdc6b', b: '#6b9bff' };
+  // keep the end triangles fully inside the box: values 0…1 map to [PAD, width − PAD]
+  const PAD = 10;
+  const X = (v, W) => PAD + v * (W - 2 * PAD);
+  const V = (e, c) => { const r = c.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left - PAD) / (r.width - 2 * PAD))); };
   function draw() {
     const l = L();
     for (const [k, i] of Object.entries(inputs)) if (document.activeElement !== i) i.value = (+l[k]).toFixed(k === 'gamma' ? 2 : 3);
     const W = size(cv, 120), k = devicePixelRatio, g = cv.getContext('2d');
     g.setTransform(k, 0, 0, k, 0, 0);
-    g.fillStyle = '#16171a'; g.fillRect(0, 0, W, 120);
+    // the dark graph box covers only the 0…1 range; the end triangles stick out into the margin beside it
+    const bx0 = X(0, W), bx1 = X(1, W);
+    g.clearRect(0, 0, W, 120); g.fillStyle = 'rgba(16,17,20,0.62)'; rrect(g, bx0, 0, bx1 - bx0, 102, 6); g.fill();
     if (hist) {
       const H = A.lvCh === 'm' ? hist.L : hist[A.lvCh.toUpperCase()];
       const f = (v) => A.lvLog ? Math.log1p(v) : v;
       let mx = 0; for (let i = 0; i < 256; i++) mx = Math.max(mx, f(H[i]));
-      g.fillStyle = colors[A.lvCh]; g.globalAlpha = 0.55; g.beginPath(); g.moveTo(0, 100);
-      for (let i = 0; i < 256; i++) g.lineTo(i / 255 * W, 100 - f(H[i]) / (mx || 1) * 96);
-      g.lineTo(W, 100); g.fill(); g.globalAlpha = 1;
+      g.fillStyle = colors[A.lvCh]; g.globalAlpha = 0.55; g.beginPath(); g.moveTo(X(0, W), 100);
+      for (let i = 0; i < 256; i++) g.lineTo(X(i / 255, W), 100 - f(H[i]) / (mx || 1) * 96);
+      g.lineTo(X(1, W), 100); g.fill(); g.globalAlpha = 1;
     }
-    const xLo = l.lo * W, xHi = l.hi * W, xMid = (l.lo + (l.hi - l.lo) * Math.pow(0.5, l.gamma)) * W;
-    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, 0, xLo, 100); g.fillRect(xHi, 0, W - xHi, 100);
+    const xLo = X(l.lo, W), xHi = X(l.hi, W), xMid = X(l.lo + (l.hi - l.lo) * Math.pow(0.5, l.gamma), W);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(bx0, 0, xLo - bx0, 100); g.fillRect(xHi, 0, bx1 - xHi, 100);
     tri(g, xLo, 104, '#000'); tri(g, xMid, 104, '#888'); tri(g, xHi, 104, '#fff');
     const W2 = size(ocv, 26), g2 = ocv.getContext('2d');
     g2.setTransform(k, 0, 0, k, 0, 0);
-    const grad = g2.createLinearGradient(0, 0, W2, 0); grad.addColorStop(0, '#000'); grad.addColorStop(1, '#fff');
-    g2.fillStyle = grad; g2.fillRect(0, 0, W2, 8);
-    g2.clearRect(0, 9, W2, 20); tri(g2, l.olo * W2, 10, '#000'); tri(g2, l.ohi * W2, 10, '#fff');
+    const grad = g2.createLinearGradient(X(0, W2), 0, X(1, W2), 0); grad.addColorStop(0, '#000'); grad.addColorStop(1, '#fff');
+    g2.clearRect(0, 0, W2, 26); g2.fillStyle = grad; g2.fillRect(X(0, W2), 0, X(1, W2) - X(0, W2), 8);
+    tri(g2, X(l.olo, W2), 10, '#000'); tri(g2, X(l.ohi, W2), 10, '#fff');
   }
-  function tri(g, x, y, col) { g.fillStyle = col; g.strokeStyle = '#aaa'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 7, y + 14); g.lineTo(x + 7, y + 14); g.closePath(); g.fill(); g.stroke(); }
+  function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  function tri(g, x, y, col) { g.fillStyle = col; g.strokeStyle = '#aaa'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 8, y + 15); g.lineTo(x + 8, y + 15); g.closePath(); g.fill(); g.stroke(); }
   let drag = null;
   cv.addEventListener('pointerdown', (e) => {
     cv.setPointerCapture(e.pointerId);
-    const r = cv.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width; const l = L();
+    const x = V(e, cv); const l = L();
     const mid = l.lo + (l.hi - l.lo) * Math.pow(0.5, l.gamma);
     const c = [['lo', l.lo], ['mid', mid], ['hi', l.hi]].sort((a, b) => Math.abs(a[1] - x) - Math.abs(b[1] - x));
     drag = c[0][0];
   });
   cv.addEventListener('pointermove', (e) => {
     if (!drag) return;
-    const r = cv.getBoundingClientRect(); let x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); const l = L();
+    const x = V(e, cv); const l = L();
     if (drag === 'lo') l.lo = Math.min(x, l.hi - 0.002);
     else if (drag === 'hi') l.hi = Math.max(x, l.lo + 0.002);
     else { const t = Math.min(0.995, Math.max(0.005, (x - l.lo) / (l.hi - l.lo))); l.gamma = Math.min(10, Math.max(0.1, Math.log(t) / Math.log(0.5))); }
@@ -346,8 +355,8 @@ export function levelsEditor() {
   const up = () => { if (drag) { drag = null; changed(true); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   let odrag = null;
-  ocv.addEventListener('pointerdown', (e) => { ocv.setPointerCapture(e.pointerId); const r = ocv.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width; odrag = Math.abs(x - L().olo) < Math.abs(x - L().ohi) ? 'olo' : 'ohi'; });
-  ocv.addEventListener('pointermove', (e) => { if (!odrag) return; const r = ocv.getBoundingClientRect(); L()[odrag] = round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), 3); changed(false); draw(); });
+  ocv.addEventListener('pointerdown', (e) => { ocv.setPointerCapture(e.pointerId); const x = V(e, ocv); odrag = Math.abs(x - L().olo) < Math.abs(x - L().ohi) ? 'olo' : 'ohi'; });
+  ocv.addEventListener('pointermove', (e) => { if (!odrag) return; L()[odrag] = round(V(e, ocv), 3); changed(false); draw(); });
   ocv.addEventListener('pointerup', () => { if (odrag) { odrag = null; changed(true); } });
   new ResizeObserver(() => draw()).observe(cv);
   setTimeout(loadHist, 60);
@@ -393,14 +402,14 @@ export function doAutoStretch() {
   toast('Auto-stretch applied. Fine-tune with the sliders and Levels.');
 }
 function tabAstro() {
-  return el('div', {}, secAstroSource(), section('1 · Clean up', slider('astro.hot')), secAstroGradient(), secAstroNeutral(), secAstroStretch(),
-    section('5 · Levels (per channel, like GIMP)', levelsEditor()),
-    section('6 · Color & stars', slider('astro.scnr'), slider('astro.star'), hint('For star-only or background-only edits, use Masks › Stars only / Background only.')));
+  return el('div', {}, secAstroSource(), rsection('1 · Clean up', 'astro.clean', undefined, slider('astro.hot')), secAstroGradient(), secAstroNeutral(), secAstroStretch(),
+    rsection('5 · Levels (per channel, like GIMP)', 'levels', undefined, levelsEditor()),
+    rsection('6 · Color & stars', 'astro.colorstars', undefined, slider('astro.scnr'), slider('astro.star'), hint('For star-only or background-only edits, use Masks › Stars only / Background only.')));
 }
 export function secAstroSource() {
   const s = A.S;
   const enc = segmented([['linear', 'Linear (stacked data)'], ['srgb', 'sRGB (normal photo)']], () => encoding(), (v) => { s.encoding = v; commit(); requestRender(); });
-  return section('Source data', enc, hint('Stacked astro images are usually Linear (very dark until stretched).'));
+  return rsection('Source data', 'astro.source', undefined, enc, hint('Stacked astro images are usually Linear (very dark until stretched).'));
 }
 export function secAstroGradient() {
   const s = A.S;
@@ -408,7 +417,7 @@ export function secAstroGradient() {
   const show = (v) => { A.stageView = v ? 6 : 0; const p = s.astro.grad.ped; A.gradView = 0.35 / Math.max(1e-5, (p[0] + p[1] + p[2]) / 3 || 0.02); requestRender(); };
   modelBtn.addEventListener('pointerdown', () => show(true));
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) modelBtn.addEventListener(ev, () => show(false));
-  return section('2 · Gradient removal',
+  return rsection('2 · Gradient removal', 'astro.gradient', undefined,
       segmented([[1, 'Linear'], [2, 'Quadratic'], [3, 'Cubic']], () => s.astro.grad.degree, (v) => { s.astro.grad.degree = v; if (s.astro.grad.on) doGradient(); }),
       el('div', { class: 'row' }, button('Remove gradient', doGradient, 'primary'), modelBtn),
       s.astro.grad.coef ? toggle('Gradient removal on', () => s.astro.grad.on, (v) => { s.astro.grad.on = v; changed(true); }) : null,
@@ -416,7 +425,7 @@ export function secAstroGradient() {
 }
 export function secAstroNeutral() {
   const s = A.S;
-  return section('3 · Background neutralization',
+  return rsection('3 · Background neutralization', 'astro.neutral', undefined,
       el('div', { class: 'row' }, button('Neutralize', doNeutral, 'primary')),
       s.astro.neutral.on || s.astro.neutral.off.some((v) => v) ? toggle('Neutralization on', () => s.astro.neutral.on, (v) => { s.astro.neutral.on = v; changed(true); }) : null,
       s.astro.neutral.on ? slider('astro.neutral.strength') : null);
@@ -428,7 +437,7 @@ export function secAstroStretch() {
   if (st.mode === 'arcsinh') stretchParams.append(slider('astro.stretch.beta'), slider('astro.stretch.black'));
   if (st.mode === 'ghs') stretchParams.append(slider('astro.stretch.D'), slider('astro.stretch.b'), slider('astro.stretch.SP'), slider('astro.stretch.gBlack'));
   if (st.mode === 'arcsinh' || st.mode === 'ghs') stretchParams.append(toggle('Preserve star colors', () => st.preserve, (v) => { st.preserve = v; changed(true); }));
-  return section('4 · Stretch',
+  return rsection('4 · Stretch', 'astro.stretch', undefined,
       segmented([['none', 'None'], ['levels', 'Levels'], ['arcsinh', 'Arcsinh'], ['ghs', 'Hyperbolic']], () => st.mode, (v) => { st.mode = v; commit(); requestRender(); emit('refresh'); }),
       el('div', { class: 'row' }, button('Auto-stretch', doAutoStretch, 'primary'), toggle('Linked', () => A.stretchLinked, (v) => { A.stretchLinked = v; })),
       sliderRow({ label: 'Auto-stretch background', min: 5, max: 40, step: 1, def: 20, fmt: (v) => v + '%' }, () => A.stretchTarget, (v, f) => { A.stretchTarget = v; if (f && st.mode !== 'none') doAutoStretch(); }),
@@ -459,7 +468,7 @@ export async function createMask(type) {
   if (slot < 0) { toast('Up to 8 masks are supported.'); return; }
   const n = A.S.masks.length + 1;
   const label = MASK_TYPES.find((t) => t[0] === type)?.[1] || 'Mask';
-  const m = { id: uid(), name: `Mask ${n} · ${label}`, on: true, invert: false, star: 0, showOverlay: false, slot, comps: [], adj: defaultMaskAdj(), color: MASK_COLORS[slot] };
+  const m = { id: uid(), name: `Mask ${n} · ${label}`, base: { star: type === 'stars' ? 1 : type === 'background' ? 2 : 0 }, on: true, invert: false, star: 0, showOverlay: false, slot, comps: [], adj: defaultMaskAdj(), color: MASK_COLORS[slot] };
   if (type === 'stars') { m.comps = [newComp('all')]; m.star = 1; }
   else if (type === 'background') { m.comps = [newComp('all')]; m.star = 2; }
   else if (type !== 'brush') m.comps = [newComp(type)];
@@ -528,7 +537,7 @@ function tabMasks() {
   wrap.append(secMaskList());
   const m = getMask(A.selMask);
   if (!m) { wrap.append(hint(A.S.masks.length ? 'Select a mask to edit it.' : 'Masks apply adjustments to part of the photo: the sky, a face, the subject, or only the stars.')); return wrap; }
-  wrap.append(secMaskParts(m), secMaskBrush(m), secMaskOptions(m), secMaskAdjust(m));
+  wrap.append(rsection('Selected: ' + m.name, 'mask', m.id, hint('Reset here clears this mask’s parts, brush, options and adjustments (the mask stays).')), secMaskParts(m), secMaskBrush(m), secMaskOptions(m), secMaskAdjust(m));
   return wrap;
 }
 export function secMaskList() {
@@ -569,20 +578,20 @@ export function secMaskParts(m) {
     sliderRow({ label: 'Range', min: 1, max: 100, def: 30 }, () => c.tol, (v, f) => { c.tol = v; changed(f); }));
   if (c?.type === 'subject') params.append(button('Detect subject again', () => runSubject(m)));
   if (c?.type === 'linear' || c?.type === 'radial') params.append(hint(c.type === 'linear' ? 'Drag across the photo to redraw. Drag the handles to adjust.' : 'Drag on an empty area to redraw. Move the center or edge handles.'));
-  return section('Mask parts', comps, el('div', { class: 'row' }, button('+ Add', () => addCompMenu('add')), button('− Subtract', () => addCompMenu('subtract')), button('∩ Intersect', () => addCompMenu('intersect'))), params);
+  return rsection('Mask parts', 'mask.parts', m.id, comps, el('div', { class: 'row' }, button('+ Add', () => addCompMenu('add')), button('− Subtract', () => addCompMenu('subtract')), button('∩ Intersect', () => addCompMenu('intersect'))), params);
 }
 export function secMaskBrush(m) {
   const b = A.brush;
-  return (section('Brush (refine)',
+  return (rsection('Brush (refine)', 'mask.brush', m.id,
     segmented([['off', 'Off'], ['paint', 'Paint'], ['erase', 'Erase']], () => A.tool === 'brush' ? b.mode : 'off', (v) => { if (v === 'off') A.tool = null; else { A.tool = 'brush'; b.mode = v; } emit('refresh'); requestRender(); }),
     A.tool === 'brush' ? el('div', {},
       sliderRow({ label: 'Size', min: 4, max: 400, def: 60 }, () => b.size, (v) => { b.size = v; emit('overlay'); }),
       sliderRow({ label: 'Feather', min: 0, max: 100, def: 60 }, () => b.feather, (v) => { b.feather = v; }),
       sliderRow({ label: 'Flow', min: 5, max: 100, def: 60 }, () => b.flow, (v) => { b.flow = v; })) : null,
-    el('div', { class: 'row' }, button('Clear brush', () => clearBrush(m)))));
+    hint('Reset removes all brush strokes of this mask.')));
 }
 export function secMaskOptions(m) {
-  return (section('Options',
+  return (rsection('Options', 'mask.options', m.id,
     toggle('Show overlay', () => m.showOverlay, (v) => { m.showOverlay = v; requestRender(); }),
     toggle('Invert mask', () => m.invert, (v) => { m.invert = v; changed(true); }),
     el('div', { class: 'sub' }, 'Stars'),
@@ -596,7 +605,7 @@ export function secMaskAdjust(m, withSliders = true) {
     adj.append(sliderRow({ label, min, max, step, def: 0, fmt: k === 'exposure' ? (v) => (v > 0 ? '+' : '') + v.toFixed(2) + ' EV' : undefined }, () => m.adj[k] || 0, (v, f) => { m.adj[k] = v; changed(f); }));
   const pre = el('select', {}, el('option', { value: '' }, 'Mask preset…'), ...Object.keys(MASK_PRESETS).map((k) => el('option', { value: k }, k)));
   pre.onchange = () => { if (!pre.value) return; m.adj = { ...defaultMaskAdj(), ...MASK_PRESETS[pre.value] }; changed(true); emit('refresh'); };
-  return section('Adjustments', pre, adj, el('div', { class: 'row-end' }, button('Reset adjustments', () => { m.adj = defaultMaskAdj(); changed(true); emit('refresh'); })));
+  return rsection('Adjustments', 'mask.adjust', m.id, pre, adj);
 }
 export function deleteMask(id) {
   A.S.masks = A.S.masks.filter((m) => m.id !== id);
@@ -628,8 +637,8 @@ export function tabHeal() {
       sliderRow({ label: 'Feather', min: 0, max: 100, def: 50 }, () => sel ? sel.feather : h.feather, (v, f) => { if (sel) { const old = { ...sel }; sel.feather = v; if (f) syncHeal([old, sel]); } else h.feather = v; }),
       hint('Tap a dust spot, blemish or satellite to remove it. Drag the solid circle to move it, the dashed circle to pick another source.')),
     section(`Spots: ${s.heal.length}`, el('div', { class: 'row' },
-      button('Delete selected', () => { if (sel) { const old = s.heal.splice(A.selSpot, 1); A.selSpot = null; syncHeal(old); emit('refresh'); } }),
-      button('Clear all', () => { const old = s.heal.slice(); s.heal = []; A.selSpot = null; syncHeal(old); emit('refresh'); }))));
+      button('Delete selected', () => { if (sel) { const old = s.heal.splice(A.selSpot, 1); A.selSpot = null; syncHeal(old); emit('refresh'); } })),
+      hint('To remove all spots, use Reset at the top of Heal.')));
 }
 export function syncHeal(changedSpots) {
   A.healer.sync(A.S.heal, changedSpots.map((s) => ({ ...s })));
@@ -661,21 +670,21 @@ export function applyAspect(a) {
   commit(); requestRender();
 }
 function tabCrop() {
-  return el('div', {}, secAspect(), secRotate(), section('Straighten & perspective', slider('geometry.angle'), slider('geometry.vPersp'), slider('geometry.hPersp')),
-    el('div', { class: 'row-end' }, button('Reset crop', resetCrop), button('Done', () => emit('tab', 'light'), 'primary')),
+  return el('div', {}, secAspect(), secRotate(), rsection('Straighten & perspective', 'crop.straighten', undefined, slider('geometry.angle'), slider('geometry.vPersp'), slider('geometry.hPersp')),
+    el('div', { class: 'row-end' }, button('Done', () => emit('tab', 'light'), 'primary')),
     hint('Drag the corners or edges; drag inside the box to move it.'));
 }
-export function resetCrop() { A.S.geometry = { ...defaultSettings().geometry }; commit(); requestRender(); emit('refresh'); }
+export function resetCrop() { resetScope('crop'); }
 export function secAspect() {
   const g = A.S.geometry;
   const chips = el('div', { class: 'chips' });
   for (const [k, l] of ASPECTS) chips.append(el('button', { class: 'chip' + (g.aspect === k ? ' on' : ''), onclick: () => { applyAspect(k); emit('refresh'); } }, l));
-  return section('Aspect ratio', chips, el('div', { class: 'row-end' }, button('Reset crop', resetCrop)));
+  return rsection('Aspect ratio', 'crop.aspect', undefined, chips);
 }
 export function secRotate() {
   const g = A.S.geometry;
   const rot = (d) => { g.rot90 = (g.rot90 + d + 4) % 4; g.crop = { x: 0, y: 0, w: 1, h: 1 }; if (g.aspect !== 'free') applyAspect(g.aspect); commit(); requestRender(); };
-  return section('Rotate & flip', el('div', { class: 'row' },
+  return rsection('Rotate & flip', 'crop.rotate', undefined, el('div', { class: 'row' },
       el('button', { class: 'btn', onclick: () => rot(-1) }, icon('rotl', 18), ' 90°'), el('button', { class: 'btn', onclick: () => rot(1) }, icon('rotr', 18), ' 90°'),
       el('button', { class: 'btn', onclick: () => { g.flipH = !g.flipH; commit(); requestRender(); } }, icon('fliph', 18), ' Flip'),
       el('button', { class: 'btn', onclick: () => { g.flipV = !g.flipV; commit(); requestRender(); } }, icon('flipv', 18), ' Flip')));
@@ -690,17 +699,17 @@ export function tabScience() {
   cm.onchange = () => { sc.cmap = cm.value; commit(); requestRender(); };
   const scale = sc.scale;
   return el('div', {},
-    section('Pixel inspector', segmented([['off', 'Off'], ['inspect', 'On']], () => A.tool === 'inspect' ? 'inspect' : 'off', (v) => { A.tool = v === 'inspect' ? 'inspect' : null; emit('refresh'); }), A.tool === 'inspect' ? read : null),
-    section('Channel view (display only)', segmented([[0, 'RGB'], [1, 'R'], [2, 'G'], [3, 'B'], [4, 'Lum']], () => A.channel, (v) => { A.channel = +v; requestRender(); })),
-    section('False color (exported)', cm, hint('Maps brightness to a perceptual color scale. Useful for intensity maps and faint structure.')),
-    section('Scale bar & measure',
+    rsection('Pixel inspector', 'sci.inspect', undefined, segmented([['off', 'Off'], ['inspect', 'On']], () => A.tool === 'inspect' ? 'inspect' : 'off', (v) => { A.tool = v === 'inspect' ? 'inspect' : null; emit('refresh'); }), A.tool === 'inspect' ? read : null),
+    rsection('Channel view (display only)', 'sci.channel', undefined, segmented([[0, 'RGB'], [1, 'R'], [2, 'G'], [3, 'B'], [4, 'Lum']], () => A.channel, (v) => { A.channel = +v; requestRender(); })),
+    rsection('False color (exported)', 'sci.cmap', undefined, cm, hint('Maps brightness to a perceptual color scale. Useful for intensity maps and faint structure.')),
+    rsection('Scale bar & measure', 'sci.scale', undefined,
       el('div', { class: 'row' }, button('Calibrate…', () => { A.tool = 'calibrate'; toast('Drag along an object of known length.'); emit('refresh'); }), button(A.tool === 'measure' ? 'Stop measuring' : 'Measure', () => { A.tool = A.tool === 'measure' ? null : 'measure'; A.measure = null; emit('refresh'); requestRender(); })),
       scale ? el('div', { class: 'small' }, `Calibrated: ${(scale.pxPerUnit).toFixed(3)} px per ${scale.unit}`) : hint('Calibrate once with something of known size (a ruler, a scale bar in the image).'),
       scale ? toggle('Show scale bar', () => scale.show, (v) => { scale.show = v; commit(); requestRender(); }) : null,
       scale ? toggle('Burn scale bar into export', () => scale.burn, (v) => { scale.burn = v; commit(); }) : null,
       scale ? segmented([['bl', '↙'], ['br', '↘'], ['tl', '↖'], ['tr', '↗']], () => scale.pos || 'br', (v) => { scale.pos = v; commit(); requestRender(); }) : null,
       A.measureText ? el('div', { class: 'readout' }, A.measureText) : null),
-    section('Grid (display only)', segmented([['none', 'None'], ['thirds', 'Thirds'], ['grid', 'Grid']], () => A.grid, (v) => { A.grid = v; emit('overlay'); })),
+    rsection('Grid (display only)', 'sci.grid', undefined, segmented([['none', 'None'], ['thirds', 'Thirds'], ['grid', 'Grid']], () => A.grid, (v) => { A.grid = v; emit('overlay'); })),
     section('Integrity summary', integrityList()),
     el('div', { class: 'row' }, button('Save edit report', () => emit('dialog', 'report'))));
 }
@@ -724,35 +733,6 @@ export function integrityList() {
 }
 void buildUniforms; void viewMetrics; void replaceSettings;
 
-// ---------------------------------------------------------------- per-group reset
-const RESET_TEXT = {
-  favorites: 'your Favorites sliders', auto: 'Auto, filter and preset look', light: 'all Light sliders', color: 'Color sliders, Color mixer and Color grading',
-  effects: 'all Effects sliders', curves: 'Curves and Levels', astro: 'all Astro tools (gradient, neutralize, stretch, hot pixels, SCNR, star reduction)',
-  masks: 'ALL masks', heal: 'ALL heal/clone spots', crop: 'crop, rotation and perspective', detail: 'sharpening and noise reduction', lens: 'all lens corrections',
-  markup: 'ALL markup (text, shapes, signatures)', layers: 'ALL image overlays', science: 'false color and scale calibration', particles: 'the particle analysis of this image',
-};
-export function resetLabel(tab) { return RESET_TEXT[tab] ? 'Reset ' + (TABS.find((t) => t[0] === tab)?.[2] || tab) : null; }
-export async function resetGroup(tab) {
-  if (!A.img || !RESET_TEXT[tab]) return;
-  const destructive = ['masks', 'heal', 'markup', 'layers', 'particles'].includes(tab);
-  if (destructive && !await confirmBox('Reset ' + (TABS.find((t) => t[0] === tab)?.[2] || tab), `Remove ${RESET_TEXT[tab]}? You can undo.`, 'Reset')) return;
-  const d = defaultSettings(), ns = clone(A.S);
-  switch (tab) {
-    case 'favorites': for (const id of favorites()) if (SLIDERS[id]) setPath(ns, id, SLIDERS[id].def); break;
-    case 'auto': ns.auto = d.auto; ns.filter = d.filter; break;
-    case 'color': ns.color = d.color; ns.hsl = d.hsl; ns.grade = d.grade; break;
-    case 'curves': ns.curves = d.curves; ns.levels = d.levels; break;
-    case 'crop': ns.geometry = d.geometry; break;
-    case 'science': ns.science = d.science; A.channel = 0; break;
-    case 'particles': ns.particles = null; break;
-    default: ns[tab] = d[tab];
-  }
-  if (tab === 'masks') { A.selMask = null; A.tool = null; }
-  if (tab === 'heal') A.selSpot = null;
-  if (tab === 'markup') A.selMark = null;
-  if (tab === 'layers') A.selLayer = null;
-  replaceSettings(ns, true);
-  if (tab === 'particles') emit('particles-reset');
-  emit('refresh');
-  toast((TABS.find((t) => t[0] === tab)?.[2] || tab) + ' reset' + (destructive ? '' : ' — Undo brings it back'));
-}
+// ---------------------------------------------------------------- per-group reset (see scopes.js)
+export function resetLabel(tab) { const sc = scopeDef(tab); return sc ? 'Reset ' + sc.label : null; }
+export function resetGroup(tab) { return resetScope(tab); }
