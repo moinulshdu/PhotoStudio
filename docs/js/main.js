@@ -1,7 +1,7 @@
 // Photo Studio — wiring: top bar, menus, tabs, keyboard, files, install.
 import { A, on, emit, initEngine, openImage, requestRender, undo, redo, canUndo, canRedo, setZoom, saveSoon, commit } from './core.js';
 import { initInteraction } from './interact.js';
-import { TABS, buildTab, toggleAuto } from './panels.js';
+import { TABS, buildTab, toggleAuto, resetGroup, resetLabel } from './panels.js';
 import { el, icon, toast, modal } from './ui.js';
 import * as D from './dialogs.js';
 import { APP_VERSION } from './settings.js';
@@ -37,7 +37,8 @@ function start() {
   detectDesktop();
   registerSW();
   document.addEventListener('visibilitychange', () => { if (document.hidden && A.img) saveSoon(); });
-  window.addEventListener('resize', () => requestRender());
+  window.addEventListener('resize', () => { placeHist(); requestRender(); });
+  placeHist();
 }
 let lvT = 0;
 const DESKTOP_MQ = '(min-width: 900px) and (min-aspect-ratio: 1/1)';
@@ -87,11 +88,12 @@ function selectTab(id) {
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === id);
   if (id !== 'masks' && A.tool !== 'inspect' && A.tool !== 'measure') A.tool = null;
   if (id !== 'science' && (A.tool === 'inspect' || A.tool === 'measure' || A.tool === 'calibrate')) A.tool = null;
+  if (id !== 'particles' && A.tool?.startsWith?.('p-')) A.tool = null;
   if (id === 'masks' && A.selMask) {
     const m = A.S.masks.find((q) => q.id === A.selMask); const c = m?.comps[A.selComp];
     if (c?.type === 'linear' || c?.type === 'radial') A.tool = c.type;
   }
-  if ((prev === 'crop') !== (id === 'crop')) A.view.scale = null;
+  if (prev !== id && [prev, id].some((t) => t === 'crop' || t === 'particles')) A.view.scale = null;
   refreshPanel();
   document.querySelector(`.tab[data-tab="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   requestRender();
@@ -102,7 +104,9 @@ function refreshPanel() {
   const st = body.scrollTop;
   body.innerHTML = '';
   const title = TABS.find((t) => t[0] === A.tab)?.[2];
-  body.append(el('div', { class: 'tabtitle' }, title === 'Auto' ? 'Auto & Filters' : title === 'Heal' ? 'Heal / Clean Up' : title === 'Curves' ? 'Curves & Levels' : title));
+  const rl = A.img ? resetLabel(A.tab) : null;
+  body.append(el('div', { class: 'tabtitle' }, el('span', {}, title === 'Auto' ? 'Auto & Filters' : title === 'Heal' ? 'Heal / Clean Up' : title === 'Curves' ? 'Curves & Levels' : title === 'Particles' ? 'Particles (TEM/SEM analysis)' : title),
+    rl ? el('button', { class: 'treset', title: rl, onclick: () => resetGroup(A.tab) }, icon('reset', 14), el('span', {}, 'Reset')) : null));
   try { body.append(buildTab(A.tab)); } catch (e) { console.error(e); body.append(el('div', { class: 'hint' }, 'Error: ' + e.message)); }
   body.scrollTop = st;
 }
@@ -115,7 +119,7 @@ function menus() {
     ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], '-', ['Copy edits…', D.copyDialog, 'Ctrl+Shift+C'], ['Paste edits', () => D.pasteEdits(), 'Ctrl+Shift+V'], '-',
       ['Snapshots…', D.snapshotsDialog], ['Presets…', D.presetsDialog], '-', ['Reset all edits…', D.resetAll]]],
     ['View', [['Fit to screen', () => setZoom('fit'), '0'], ['Actual size (100%)', () => setZoom('100'), '1'], '-',
-      ['Histogram', toggleHist, 'H', () => A.showHist], ['Clipping warnings', toggleClip, 'J', () => A.clip], ['Night mode (red screen)', toggleNight, 'N', () => A.night], '-', ['Full screen', fullscreen]]],
+      ['Histogram', toggleHist, 'H', () => A.showHist], ['Move & resize histogram', histEdit], ['Reset histogram position', histResetPos], '-', ['Clipping warnings', toggleClip, 'J', () => A.clip], ['Night mode (red screen)', toggleNight, 'N', () => A.night], '-', ['Full screen', fullscreen]]],
     ['Tools', [['Create Desktop Shortcut', D.desktopShortcut], ['Install on phone…', D.installDialog], '-', ['Clear saved edits…', D.clearStorage]]],
     ['Help', [['User Manual', () => D.helpDialog('manual')], ['Quick Start', () => D.helpDialog('quick')], ['How It Was Built', () => D.helpDialog('built')], ['Keyboard Shortcuts', () => D.helpDialog('shortcuts')],
       ['Troubleshooting', () => D.helpDialog('trouble')], ['Limitations', () => D.helpDialog('limits')], ['Privacy & Safety', () => D.helpDialog('privacy')], ['Python Packages Check', D.packagesDialog], '-', ['About Photo Studio', () => D.helpDialog('about')]]],
@@ -137,7 +141,7 @@ function buildMenus() {
       for (const it of menus().find((m) => m[0] === name)[1]) {
         if (it === '-') { dd.append(el('div', { class: 'sep' })); continue; }
         const [label, fn, key, check] = it;
-        dd.append(el('button', { class: 'ditem', onclick: () => { close(); fn(); } }, el('span', {}, (check ? (check() ? '✓ ' : '   ') : '') + label), key ? el('span', { class: 'key' }, keyLabel(key)) : null));
+        dd.append(el('button', { class: 'mitem', onclick: () => { close(); fn(); } }, el('span', { class: 'mchk' }, check && check() ? '✓' : ''), el('span', { class: 'mlabel' }, label), key ? el('span', { class: 'key' }, keyLabel(key)) : null));
       }
       const r = b.getBoundingClientRect();
       dd.style.left = r.left + 'px'; dd.style.top = r.bottom + 2 + 'px';
@@ -152,12 +156,14 @@ function phoneMenu() {
   const wrap = el('div', { class: 'pmenu' });
   const m = modal('Photo Studio', wrap);
   for (const [name, items] of menus()) {
-    wrap.append(el('div', { class: 'sub' }, name));
+    wrap.append(el('div', { class: 'msec' }, name));
+    const g = el('div', { class: 'mgroup' });
     for (const it of items) {
       if (it === '-') continue;
       const [label, fn, , check] = it;
-      wrap.append(el('button', { class: 'ditem', onclick: () => { m.close(); fn(); } }, (check ? (check() ? '✓ ' : '') : '') + label));
+      g.append(el('button', { class: 'mitem', onclick: () => { m.close(); fn(); } }, el('span', { class: 'mlabel' }, label), check ? el('span', { class: 'mchk' }, check() ? '✓' : '') : null));
     }
+    wrap.append(g);
   }
   wrap.append(el('div', { class: 'small muted center' }, 'Version ' + APP_VERSION));
 }
@@ -167,9 +173,67 @@ function toggleNight() { A.night = !A.night; document.body.classList.toggle('nig
 function fullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); }
 
 // ---------------------------------------------------------------- histogram widget
+// Stays in its default corner unless moved with View › Move & resize histogram.
+// Panning/zooming the photo never moves it.
+function histBox() { try { return JSON.parse(localStorage.getItem('ps.histbox')) || null; } catch { return null; } }
+function placeHist() {
+  const hb = $('hist'), b = histBox(), vp = $('viewport');
+  if (!b) { hb.style.left = hb.style.top = hb.style.width = hb.style.height = ''; return; }
+  const W = vp.clientWidth, H = vp.clientHeight;
+  const w = Math.min(Math.max(110, b.w), W - 8), h = Math.min(Math.max(44, b.h), H - 8);
+  hb.style.width = w + 'px'; hb.style.height = h + 'px';
+  hb.style.left = Math.min(Math.max(4, b.x * W), W - w - 4) + 'px';
+  hb.style.top = Math.min(Math.max(4, b.y * H), H - h - 4) + 'px';
+}
+function saveHistBox() {
+  const hb = $('hist'), vp = $('viewport');
+  localStorage.setItem('ps.histbox', JSON.stringify({ x: hb.offsetLeft / vp.clientWidth, y: hb.offsetTop / vp.clientHeight, w: hb.offsetWidth, h: hb.offsetHeight }));
+}
+function histResetPos() { localStorage.removeItem('ps.histbox'); placeHist(); if (A.histData) drawHist(A.histData); toast('Histogram back in its default place'); }
+function histEdit() {
+  const hb = $('hist');
+  if (!A.showHist) toggleHist();
+  if (hb.classList.contains('editing')) return;
+  hb.classList.add('editing');
+  const grip = el('i', { class: 'hgrip', title: 'Drag to resize' });
+  const done = el('button', { class: 'hdone' }, 'Done');
+  hb.append(grip, done);
+  toast('Drag the histogram to move it, drag the corner to resize. Tap Done when finished.', 4000);
+  let mode = null, x0 = 0, y0 = 0, l0 = 0, t0 = 0, w0 = 0, h0 = 0;
+  const down = (e) => {
+    if (e.target === done) return;
+    e.preventDefault(); e.stopPropagation();
+    mode = e.target === grip ? 'size' : 'move';
+    x0 = e.clientX; y0 = e.clientY; l0 = hb.offsetLeft; t0 = hb.offsetTop; w0 = hb.offsetWidth; h0 = hb.offsetHeight;
+    hb.setPointerCapture(e.pointerId);
+  };
+  const move = (e) => {
+    if (!mode) return;
+    const vp = $('viewport'), W = vp.clientWidth, H = vp.clientHeight, dx = e.clientX - x0, dy = e.clientY - y0;
+    if (mode === 'move') {
+      hb.style.left = Math.min(Math.max(4, l0 + dx), W - w0 - 4) + 'px';
+      hb.style.top = Math.min(Math.max(4, t0 + dy), H - h0 - 4) + 'px';
+    } else {
+      hb.style.width = Math.min(Math.max(110, w0 + dx), W - l0 - 4) + 'px';
+      hb.style.height = Math.min(Math.max(44, h0 + dy), H - t0 - 4) + 'px';
+      if (A.histData) drawHist(A.histData);
+    }
+  };
+  const up = () => { if (mode) { mode = null; saveHistBox(); } };
+  hb.addEventListener('pointerdown', down); hb.addEventListener('pointermove', move);
+  hb.addEventListener('pointerup', up); hb.addEventListener('pointercancel', up);
+  done.onclick = (e) => {
+    e.stopPropagation();
+    saveHistBox(); hb.classList.remove('editing'); grip.remove(); done.remove();
+    hb.removeEventListener('pointerdown', down); hb.removeEventListener('pointermove', move);
+    hb.removeEventListener('pointerup', up); hb.removeEventListener('pointercancel', up);
+  };
+}
 function drawHist(h) {
   const c = $('histcv'); if (!A.showHist) return;
-  const w = 180, hh = 72, k = devicePixelRatio;
+  const hb = $('hist');
+  const w = hb.clientWidth || 180, hh = hb.clientHeight || 72, k = devicePixelRatio;
+  c.style.width = w + 'px'; c.style.height = hh + 'px';
   c.width = w * k; c.height = hh * k;
   const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0);
   g.clearRect(0, 0, w, hh);
@@ -232,7 +296,7 @@ function bindKeys() {
     } else if (k === 'delete' || k === 'backspace') {
       if (A.tab === 'heal' && A.selSpot != null) { import('./panels.js').then((p) => { const old = A.S.heal.splice(A.selSpot, 1); A.selSpot = null; p.syncHeal(old); emit('refresh'); }); }
       else if (A.tab === 'masks' && A.selMask) import('./panels.js').then((p) => p.deleteMask(A.selMask));
-    } else if (k === 'escape') { A.tool = null; emit('refresh'); requestRender(); }
+    } else if (k === 'escape') { const mc = document.querySelector('#modal.show .m-head .iconbtn'); if (mc) { mc.click(); return; } A.tool = null; emit('refresh'); requestRender(); }
   });
   document.addEventListener('keyup', (e) => { if (e.key === '\\') { A.compare = false; requestRender(); } });
 }

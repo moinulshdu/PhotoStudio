@@ -323,7 +323,7 @@ void main(){
       e = (e - A) / t + A;
       float yy = lum(e); e = yy + (e - yy) * (1.0 + 0.25 * P2.z);
     } else {
-      e = mix(e, vec3(A), -P2.z * 0.5);
+      e = mix(e, vec3(A), min(-P2.z * 0.5, 0.85));
     }
   }
 

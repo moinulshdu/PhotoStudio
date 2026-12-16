@@ -260,6 +260,11 @@ async function decodeTiff(buf, opts = {}) {
   };
   const info = { format: 'TIFF', bits: bps, sampleFormat: sfmt === 3 ? 'float' : 'integer', channels: colorCh,
     width: W, height: H, compression: comp, orientation: t[T.ORIENT]?.[0] || 1 };
+  // text tags and resolution: used to find the pixel size of microscope images
+  const texts = [];
+  for (const q of ifds) for (const [k, v] of Object.entries(q)) if (typeof v === 'string' && v.length > 2) texts.push(`[tag ${k}]\n` + v.slice(0, 40000));
+  info.text = texts.join('\n').slice(0, 120000);
+  if (t[282]) info.res = { x: t[282][0], y: t[283]?.[0], unit: t[296]?.[0] ?? 2 };
   return buildOutput(W, H, colorCh, get, opts, info);
 }
 

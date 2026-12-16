@@ -1,6 +1,6 @@
 // Tool tabs. Every tab is rebuilt from the current settings when shown.
 import { A, on, emit, changed, commit, requestRender, stageImage, runAuto, encoding, getMask, freeSlot, maskBits, uploadMaskBits, geometry, replaceSettings, viewMetrics } from './core.js';
-import { el, icon, sliderRow, segmented, toggle, section, button, hint, toast, busy, modal, ask } from './ui.js';
+import { el, icon, sliderRow, segmented, toggle, section, button, hint, toast, busy, modal, ask, confirmBox } from './ui.js';
 import { SLIDERS, FILTERS, HSL_BANDS, MASK_ADJ, BUILTIN_PRESETS, getPath, setPath, clone, defaultSettings, defaultMaskAdj } from './settings.js';
 import { monotoneCurve } from './engine.js';
 import { fitGradient, neutralizeBackground, autoStretch, histogram } from './astro.js';
@@ -8,12 +8,13 @@ import { detectSubject } from './subject.js';
 import { buildUniforms } from './params.js';
 import * as MK from './markup.js';
 import * as LY from './layers.js';
+import { tabParticles } from './particles.js';
 
 export const TABS = [
   ['favorites', 'star', 'Favorites'], ['auto', 'auto', 'Auto'], ['light', 'light', 'Light'], ['color', 'color', 'Color'],
   ['effects', 'effects', 'Effects'], ['curves', 'curves', 'Curves'], ['astro', 'astro', 'Astro'], ['masks', 'masks', 'Masks'],
   ['heal', 'heal', 'Heal'], ['crop', 'crop', 'Crop'], ['detail', 'detail', 'Detail'], ['lens', 'lens', 'Lens'],
-  ['markup', 'markup', 'Markup'], ['layers', 'layers', 'Layers'], ['science', 'science', 'Science'],
+  ['markup', 'markup', 'Markup'], ['layers', 'layers', 'Layers'], ['science', 'science', 'Science'], ['particles', 'particles', 'Particles'],
 ];
 
 // ---------------------------------------------------------------- favorites
@@ -45,7 +46,7 @@ export function buildTab(id) {
   if (!A.img && id !== 'favorites') return el('div', { class: 'empty' }, hint('Open a photo to start editing.'));
   const f = { favorites: tabFavorites, auto: tabAuto, light: tabLight, color: tabColor, effects: tabEffects, curves: tabCurves, astro: tabAstro,
     masks: tabMasks, heal: tabHeal, crop: tabCrop, detail: tabDetail, lens: tabLens, science: tabScience,
-    markup: () => el('div', {}, MK.secMarkupTools(), MK.secMarkupStyle(), MK.secSignature()), layers: () => LY.tabLayers() }[id];
+    markup: () => el('div', {}, MK.secMarkupTools(), MK.secMarkupStyle(), MK.secSignature()), layers: () => LY.tabLayers(), particles: tabParticles }[id];
   return f();
 }
 
@@ -722,3 +723,36 @@ export function integrityList() {
   return el('ul', { class: 'small integ' }, ...out.map((t) => el('li', {}, t)));
 }
 void buildUniforms; void viewMetrics; void replaceSettings;
+
+// ---------------------------------------------------------------- per-group reset
+const RESET_TEXT = {
+  favorites: 'your Favorites sliders', auto: 'Auto, filter and preset look', light: 'all Light sliders', color: 'Color sliders, Color mixer and Color grading',
+  effects: 'all Effects sliders', curves: 'Curves and Levels', astro: 'all Astro tools (gradient, neutralize, stretch, hot pixels, SCNR, star reduction)',
+  masks: 'ALL masks', heal: 'ALL heal/clone spots', crop: 'crop, rotation and perspective', detail: 'sharpening and noise reduction', lens: 'all lens corrections',
+  markup: 'ALL markup (text, shapes, signatures)', layers: 'ALL image overlays', science: 'false color and scale calibration', particles: 'the particle analysis of this image',
+};
+export function resetLabel(tab) { return RESET_TEXT[tab] ? 'Reset ' + (TABS.find((t) => t[0] === tab)?.[2] || tab) : null; }
+export async function resetGroup(tab) {
+  if (!A.img || !RESET_TEXT[tab]) return;
+  const destructive = ['masks', 'heal', 'markup', 'layers', 'particles'].includes(tab);
+  if (destructive && !await confirmBox('Reset ' + (TABS.find((t) => t[0] === tab)?.[2] || tab), `Remove ${RESET_TEXT[tab]}? You can undo.`, 'Reset')) return;
+  const d = defaultSettings(), ns = clone(A.S);
+  switch (tab) {
+    case 'favorites': for (const id of favorites()) if (SLIDERS[id]) setPath(ns, id, SLIDERS[id].def); break;
+    case 'auto': ns.auto = d.auto; ns.filter = d.filter; break;
+    case 'color': ns.color = d.color; ns.hsl = d.hsl; ns.grade = d.grade; break;
+    case 'curves': ns.curves = d.curves; ns.levels = d.levels; break;
+    case 'crop': ns.geometry = d.geometry; break;
+    case 'science': ns.science = d.science; A.channel = 0; break;
+    case 'particles': ns.particles = null; break;
+    default: ns[tab] = d[tab];
+  }
+  if (tab === 'masks') { A.selMask = null; A.tool = null; }
+  if (tab === 'heal') A.selSpot = null;
+  if (tab === 'markup') A.selMark = null;
+  if (tab === 'layers') A.selLayer = null;
+  replaceSettings(ns, true);
+  if (tab === 'particles') emit('particles-reset');
+  emit('refresh');
+  toast((TABS.find((t) => t[0] === tab)?.[2] || tab) + ' reset' + (destructive ? '' : ' — Undo brings it back'));
+}

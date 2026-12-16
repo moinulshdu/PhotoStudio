@@ -8,7 +8,9 @@ export const HELP = {
 <p><b>Phone bottom bar:</b> tap a group (for example <b>Light</b>) and it pins to the left while its tools fill the bar. Each tool is a round dial showing its value. Tap a dial (for example <b>Exposure</b>) and it pins next to Light; drag the ruler on the right to change it. The dial fills in yellow and the value appears over the photo. Double-tap the ruler, or tap ↺, to reset. Tap a pinned icon to go back one step. Bigger tools (Curves, Levels, Mixer, mask parts…) open in a small panel that floats over the photo, so the photo keeps its size. Use ⌄ to fold the panel away and see the whole image.</p>
 <p> At the top: <b>Undo</b>, <b>Redo</b>, <b>Compare</b> (press and hold to see the original), and <b>Export</b>.</p>
 <p><b>Zoom</b>: pinch or use the mouse wheel. <b>Double-tap</b> (double-click) switches between fit and 100%. Drag to move around when zoomed in.</p>
-<p><b>Sliders</b>: drag to adjust. <b>Double-tap a slider's name</b> to reset it. Tap the ☆ next to a slider to add it to <b>Favorites</b>.</p>
+<p><b>Sliders</b>: drag to adjust. <b>Double-tap a slider's name</b> to reset it. Tap the ☆ next to a slider to add it to <b>Favorites</b>. The ±100 sliders respond gently near zero for fine control and grow stronger toward the ends: ±100 is about twice as strong as a plain linear slider (Exposure stays in real photographic stops).</p>
+<p><b>Reset a whole group</b>: on a computer, use <b>↺ Reset</b> next to the group's title (for example Light or Color). On a phone, tap <b>Reset</b> at the end of the group's tools, or press and hold the pinned group icon. Undo brings everything back.</p>
+<p><b>Histogram</b>: View › Histogram shows or hides it. To place it somewhere else or make it bigger, choose <b>View › Move &amp; resize histogram</b>, drag it, drag the round corner handle to resize, then tap <b>Done</b>. It stays there (moving or zooming the photo never moves it). <b>View › Reset histogram position</b> puts it back in the corner.</p>
 <p>Nothing you do changes your original file. Edits are saved automatically on this device and restored the next time you open the same photo. Use <b>File › Save edit file</b> to move an edit to another device.</p>
 
 <h3>★ Favorites</h3>
@@ -85,8 +87,35 @@ export const HELP = {
 <h3>⚗ Science</h3>
 <p>Tools for scientific images: <b>Pixel inspector</b> (tap to read the original and displayed values), <b>Channel view</b>, <b>False color</b> maps (viridis, inferno, magma, plasma, turbo, cividis, hot, grayscale), <b>Scale bar</b> and <b>Measure</b> (calibrate once against a known length), a grid, an <b>Integrity summary</b> listing every edit that changes content, and an <b>Edit report</b> you can save with your figure.</p>
 
+<h3>⁘ Particles (TEM / STEM / SEM analysis)</h3>
+<p>Finds particles, measures them like ImageJ's <i>Analyze Particles</i>, filters them by shape, and gives the average particle size. Work through the numbered steps; the result updates automatically after each change. The image is shown un-cropped and un-rotated in this tab, and all measurements use the original pixel values (your photo edits never change the numbers).</p>
+<ol>
+<li><b>Scale</b>. Read automatically from the file when possible (ImageJ calibration, FEI/Thermo and Zeiss metadata, “pixel size” text). Otherwise tap <b>Draw on scale bar</b> and drag along the bar (it snaps to the bar's ends), then type its length; or <b>Type pixel size</b>; or <b>Load metadata .txt</b> (for microscopes that save a text file next to the image, e.g. Hitachi, JEOL). <b>Save this scale</b> keeps it for the next image from the same microscope and magnification.</li>
+<li><b>Prepare</b>. <b>Particles are</b>: Auto, Dark (bright-field TEM/STEM) or Bright (dark-field, HAADF-STEM). Optional rolling-ball <b>background subtraction</b> for uneven illumination, Gaussian or median <b>smoothing</b> for noise, and <b>CLAHE</b> for low contrast. <b>Show the prepared image</b> lets you check the result.</li>
+<li><b>Threshold</b>. Global methods with ImageJ's names (Default, Otsu, Huang, Intermodes, IsoData, Li, MaxEntropy, Mean, Minimum, Triangle, Yen) or a manual level. Moving the level slider switches to Manual. <b>Local (adaptive)</b> thresholds (Phansalkar, Sauvola, Niblack, Bernsen, Mean) handle uneven backgrounds. The selected pixels flash in red while you adjust.</li>
+<li><b>Clean up &amp; separate</b>. Fill holes, Close/Open/Erode/Dilate (3×3), and <b>watershed</b> to split touching particles (tolerance 0.5 px as in ImageJ; raise it if round particles get cut). Specks below a pixel area are ignored; particles touching the image edge are excluded (they are cut off, so their size is wrong).</li>
+<li><b>Shape &amp; size</b>. Choose the particle shape. Each shape sets which outlines count and how the real size is calculated from the 2-D outline:
+<ul>
+<li><b>Sphere</b>: round (circularity ≥ 0.80, aspect ratio ≤ 1.25, solidity ≥ 0.90). Size = diameter = 2√(Area/π).</li>
+<li><b>Cube</b>: square outline (circularity 0.65–0.88). Edge = √Area.</li>
+<li><b>Tetrahedron</b>: triangular outline (circularity 0.45–0.70). Edge = √(4·Area/√3).</li>
+<li><b>Octahedron</b>: square outline (edge = √Area) or hexagon (edge = √(2·Area/√3)), chosen by circularity.</li>
+<li><b>Rod / wire</b>: aspect ratio ≥ 2. Length = Feret; width = MinFeret.</li>
+<li><b>Hex plate</b>: hexagon lying flat. Width (corner to corner) = 2√(2·Area/(3√3)).</li>
+<li><b>Any shape</b> (no filter) and <b>Custom</b> (your own limits and size measure).</li>
+</ul>
+Change the limits with the sliders, and add size limits to drop noise or aggregates. Excluded particles are outlined in red; tap one to see why.</li>
+<li><b>Correct by hand</b>. <b>Include / exclude</b>: tap a particle. <b>Split</b>: draw a line across two touching particles. <b>Add outline</b>: draw around a particle that was missed. Corrections are kept with the edit and can be undone.</li>
+<li><b>Results</b>. A summary (N, mean ± SD, SEM, median, min, max, dispersity), a histogram with <b>Gaussian</b> and <b>log-normal</b> fits, and the full per-particle table with ImageJ's columns: Area, Perimeter, ECD, Feret, MinFeret, FeretAngle, Major, Minor, Angle, Circularity, AR, Round, Solidity, centroid, bounding box, gray values, plus nearest-neighbour distance and edge-to-edge gap. Save as <b>CSV</b> (Excel, MATLAB), save the <b>image with numbered outlines</b>, or save a <b>report</b> listing every setting so the analysis can be repeated.</li>
+</ol>
+<p><b>Presets</b>: once an analysis works well for a sample, tap <b>Save current settings…</b> and give it a name (for example “CdSe tetrahedra – Hitachi HT7700 – 100kx”). A preset keeps particle polarity, preparation, threshold, clean-up and watershed, speck size, edge exclusion, shape and its limits, size limits and units. Tick <b>Include the scale</b> only when the instrument and magnification are always the same. Hand corrections are never saved in a preset, because they belong to one image. For the next image, choose the preset under <b>Apply a saved preset</b> and the analysis reruns (Undo goes back). <b>Manage…</b> lets you apply, delete, <b>Export</b> a preset as a small file and <b>Import</b> it on another computer or phone, or share it with lab mates so everyone analyzes the same way.</p>
+<p><b>Dataset</b>: reliable statistics need a few hundred particles, usually from several images. Tap <b>Add to dataset</b> after each image (each keeps its own scale), then open <b>Dataset…</b> for the combined N, mean ± SD, histogram and one CSV.</p>
+<p><b>HRTEM tools</b>: <b>FFT</b>, drag a square over lattice fringes, then tap a spot in the FFT to read its d-spacing in nm and Å (the strongest spots are listed automatically, refined to sub-pixel accuracy). <b>Line profile</b>: draw a line across fringes; the main period is found automatically, or tap the plot twice and enter how many fringes lie between the cursors.</p>
+<p>Definitions follow ImageJ: Circularity = 4π·Area/Perimeter² (1 = perfect circle), AR = Major/Minor, Round = 4·Area/(π·Major²), Solidity = Area/Convex area, ECD = 2√(Area/π).</p>
+
 <h3>Export</h3>
-<p>JPEG (choose quality), 16-bit TIFF (best for printing or further editing) or PNG. Full size or smaller. Choose whether to keep camera details, and whether to keep the location (off by default). Optional watermark, scale bar and edit report. On iPhone, tap <b>Save / Share</b> and choose <b>Save Image</b> (Photos) or <b>Save to Files</b>.</p>
+<p>JPEG (choose quality), 16-bit TIFF (best for printing or further editing) or PNG. Full size or smaller. Choose whether to keep camera details, and whether to keep the location (off by default). Optional watermark, scale bar and edit report.</p>
+<p><b>On iPhone</b>: tap <b>Save to Photos</b> at the top of the Export panel. When the image is ready, tap <b>Save to Photos</b> again, then <b>Save Image</b> in the share sheet. The photo goes into the Photos app as a new picture; your original stays untouched. Photos files it by the date it was taken, so an older photo appears at that date (also listed under <i>Recently Saved</i>). 16-bit TIFF is better kept with <b>Save to Files</b>. On Android, choose your gallery or Google Photos in the share sheet.</p>
 
 <h3>Batch, copy &amp; paste, snapshots, presets</h3>
 <p><b>Edit › Copy edits</b> and <b>Paste edits</b> move chosen groups of settings between photos. <b>File › Batch export</b> applies the current edits to many photos and exports them all. <b>Edit › Snapshots</b> stores versions of an edit (e.g. "subtle" and "punchy") to compare and restore. <b>Edit › Presets</b> manages presets, including import and export.</p>
@@ -97,7 +126,7 @@ export const HELP = {
 <li>Tap <b>✦ Auto</b> for a quick starting point, or go straight to <b>☀ Light</b>.</li>
 <li>Adjust light, then color. Press and hold <b>Compare</b> to see the original.</li>
 <li>Use <b>◎ Masks</b> for the sky, the subject or a face; <b>✚ Heal</b> for dust and blemishes.</li>
-<li>Tap <b>Export</b> and save.</li>
+<li>Tap <b>Export</b> and save. On iPhone, use <b>Save to Photos</b>.</li>
 </ol>
 <h3>Astrophotography in 6 steps</h3>
 <ol class="big">
@@ -107,6 +136,15 @@ export const HELP = {
 <li><b>Auto-stretch</b> (try Arcsinh or Hyperbolic), then fine-tune with Levels per channel.</li>
 <li>SCNR to remove green, Star reduction to taste.</li>
 <li>Finish with Light, Color (Vibrance), Effects (Clarity, Dehaze), Detail (Noise Reduction) and Export.</li>
+</ol>
+<h3>TEM particle size in 6 steps</h3>
+<ol class="big">
+<li>Open the TEM/STEM TIFF and tap <b>⁘ Particles</b>. Check the <b>Scale</b> (read from the file, or draw on the scale bar).</li>
+<li>Set <b>Particles are</b> Dark (bright-field) or Bright (HAADF). Turn on background subtraction if the illumination is uneven.</li>
+<li>Check the <b>Threshold</b> (red overlay). Try Default, Otsu or Li.</li>
+<li>Turn on <b>watershed</b> if particles touch.</li>
+<li>Pick the <b>Shape</b> (Sphere, Cube, Tetrahedron…). Or apply a saved <b>Preset</b> in one tap. Excluded outlines turn red; fix any mistakes in <b>Correct</b>.</li>
+<li>Open <b>Results</b>, then <b>Add to dataset</b>. Repeat for more images and save the dataset as CSV.</li>
 </ol>
 <h3>Install on your phone</h3>
 <p><b>iPhone</b>: open the web address in <b>Safari</b> › Share button › <b>Add to Home Screen</b>. <b>Android</b>: open in <b>Chrome</b> › ⋮ menu › <b>Install app</b> / <b>Add to Home screen</b>. After the first visit it also works offline.</p>
@@ -120,6 +158,7 @@ export const HELP = {
 <li><b>TIFF and FITS</b>: Photo Studio's own decoders (8/16/32-bit integer and floating point; uncompressed, LZW, ZIP and PackBits).</li>
 <li><b>Subject masks</b>: the U²-Net (small) model, run on your device with ONNX Runtime Web. Mask edges are refined with a guided filter.</li>
 <li><b>Astro tools</b>: robust statistics (median and MAD) for auto-stretch; polynomial background fitting with outlier rejection for gradient removal; arcsinh and generalized hyperbolic stretch functions.</li>
+<li><b>Particle analysis</b>: Photo Studio's own implementation of ImageJ's methods, run in a background thread. It includes the AutoThresholder methods, a rolling-ball (paraboloid) background, CLAHE, local thresholds, binary morphology, an exact Euclidean distance map with a marker-based watershed, traced-outline perimeter, convex-hull Feret diameters and the area-preserving ellipse. It was checked against images with known particle sizes and against scikit-image (areas, centroids and gray values identical).</li>
 <li><b>Export</b>: rendered in tiles so full-size images work even on a phone; JPEG encoded with jpeg-js, 16-bit TIFF written with ZIP compression; EXIF written by Photo Studio.</li>
 <li><b>Desktop launcher</b>: Python's standard library only (no packages to install). It serves the app locally and opens it in its own window using Chrome or Edge.</li>
 </ul>
@@ -158,6 +197,12 @@ export const HELP = {
 <p>Noise Reduction, Sharpness, Texture and star tools do the most work. Leave them for last. The preview is drawn at lower resolution while you drag and sharpened when you let go.</p>
 <h3>Export on iPhone does nothing</h3>
 <p>After the export finishes, tap <b>Save / Share</b>, then <b>Save Image</b> or <b>Save to Files</b>.</p>
+<h3>Particles: everything (or nothing) is detected</h3>
+<p>Check <b>Particles are</b> (Dark for bright-field, Bright for HAADF/dark-field). Try another threshold method (Otsu or Li are good starting points), or turn on background subtraction for uneven illumination. A burned-in scale bar or text can be picked up as a particle; the shape filter usually excludes it, or exclude it by hand.</p>
+<h3>Particles: round particles are cut in two</h3>
+<p>Raise the watershed tolerance (e.g. 1–2 px) or turn watershed off and split only the touching pairs with the <b>Split</b> tool.</p>
+<h3>Particles: no scale was found in my TIFF</h3>
+<p>Many microscopes keep the pixel size in a separate text file; use <b>Load metadata .txt</b>. Otherwise draw along the scale bar. Save the scale per microscope and magnification so you only do it once.</p>
 <h3>Subject detection picked the wrong thing</h3>
 <p>Use the brush (Paint / Erase) to fix it, or add a Radial gradient with Intersect to limit the area.</p>
 <h3>My edits disappeared</h3>
@@ -177,6 +222,9 @@ export const HELP = {
 <li>Edits are saved per device. Use edit files to move them.</li>
 <li>Layer images are limited to 4096 px on the long side. Their adjustments are simpler than the main photo's (no masks or local tools on a layer).</li>
 <li>Markup and layers are placed relative to the final (cropped) frame; crop first, then add them.</li>
+<li>Particle analysis works on gray values (color images are averaged to gray). Gatan DM3/DM4 files cannot be opened; export them as TIFF. Very large images (above about 60 MP on phones) are reduced, and the scale is corrected for that automatically.</li>
+<li>Particle sizes come from 2-D projections. The shape presets assume the particle lies in a typical orientation (a cube on a face, a plate flat); tilted particles are best excluded with the shape limits or by hand.</li>
+<li>Results tables show up to 3000 rows on screen; the CSV always contains every particle.</li>
 <li>Typed signatures use the script fonts installed on your device, so the same name can look different on Windows and on a Mac or iPhone. Once saved, a signature is an image and looks the same everywhere.</li>
 </ul>` },
   privacy: { title: 'Privacy & Safety', html: `
@@ -186,6 +234,7 @@ export const HELP = {
 <li>Edits, favorites and presets are stored in this browser's local storage on your device.</li>
 <li><b>Location</b>: exports remove GPS location unless you choose to keep it. That protects home addresses and dark-sky sites when sharing.</li>
 <li>Your original files are never modified. Exports are new files.</li>
+<li><b>Particle analysis</b> never changes pixel values; the prepared image is only used to find the particles, and the report records every setting.</li>
 <li><b>Scientific images</b>: the Integrity summary and Edit report list every operation. Many journals do not allow local edits (masks, heal, AI) on data figures. Check your journal's image policy.</li>
 <li>Night mode dims the screen and turns it red to protect your night vision in the field. Don't use the phone while driving to a site.</li>
 </ul>` },

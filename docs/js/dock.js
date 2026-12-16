@@ -9,12 +9,13 @@ import { SLIDERS, MASK_ADJ, getPath, setPath } from './settings.js';
 import * as P from './panels.js';
 import * as MK from './markup.js';
 import * as LY from './layers.js';
+import * as PT from './particles.js';
 
 export const DOCK_TABS = [
   ['favorites', 'star', 'Favorites'], ['auto', 'auto', 'Auto'], ['light', 'light', 'Light'], ['color', 'color', 'Color'],
   ['effects', 'effects', 'Effects'], ['curves', 'curves', 'Curves'], ['astro', 'astro', 'Astro'], ['masks', 'masks', 'Masks'],
   ['heal', 'heal', 'Heal'], ['crop', 'crop', 'Crop'], ['detail', 'detail', 'Detail'], ['lens', 'lens', 'Lens'],
-  ['markup', 'markup', 'Markup'], ['layers', 'layers', 'Layers'], ['science', 'science', 'Science'],
+  ['markup', 'markup', 'Markup'], ['layers', 'layers', 'Layers'], ['science', 'science', 'Science'], ['particles', 'particles', 'Particles'],
 ];
 const dk = { tab: null, sub: null, item: null, collapsed: false };
 let bar, sheet, bubble, bubbleT = 0;
@@ -104,8 +105,21 @@ function itemsFor(tab) {
           k === 'exposure' ? (v) => (v > 0 ? '+' : '') + v.toFixed(2) + ' EV' : undefined))];
     }
     case 'science': return [sheetItem('sci', 'Tools', 'science', () => P.tabScience())];
+    case 'particles': PT.activate(); return [
+      sheetItem('ppre', 'Presets', 'preset', () => PT.secPresets()), sheetItem('pscale', 'Scale', 'ruler', () => PT.secScale()), sheetItem('pprep', 'Prepare', 'prep', () => PT.secPrepare()),
+      sheetItem('pthr', 'Threshold', 'threshold', () => PT.secThreshold()), sheetItem('pclean', 'Clean up', 'cleanup', () => PT.secClean()),
+      sheetItem('pshape', 'Shape', 'shape', () => PT.secShape()), sheetItem('pfix', 'Correct', 'cut', () => PT.secCorrect()),
+      action('pres', 'Results', 'table', () => PT.resultsDialog()), action('pdata', 'Dataset', 'dataset', () => PT.datasetDialog()),
+      sheetItem('pfft', 'FFT', 'fft', () => PT.secFFT()), sheetItem('pprof', 'Profile', 'profile', () => PT.secProfile()),
+      sheetItem('pview', 'View', 'eye', () => PT.secView())];
   }
   return [];
+}
+
+// every group gets a Reset button at the end (not inside a single mask or layer)
+function withReset(items) {
+  if (dk.sub || ['crop', 'heal'].includes(dk.tab) || !P.resetLabel(dk.tab)) return items;
+  return [...items, action('greset', 'Reset', 'reset', () => P.resetGroup(dk.tab))];
 }
 
 // ---------------------------------------------------------------- render
@@ -116,7 +130,7 @@ function syncTab() {
     if (A.tool !== 'brush' && A.tool !== 'pickColor') A.tool = c?.type === 'linear' ? 'linear' : c?.type === 'radial' ? 'radial' : null; }
   else if (dk.tab === 'layers') A.selLayer = dk.sub || null;
   else if (dk.tab !== 'science' || !['inspect', 'measure', 'calibrate'].includes(A.tool)) A.tool = null;
-  if ((prev === 'crop') !== (A.tab === 'crop')) A.view.scale = null;
+  if (prev !== A.tab && [prev, A.tab].some((t) => t === 'crop' || t === 'particles')) A.view.scale = null;
   requestRender();
 }
 export function render() {
@@ -127,13 +141,18 @@ export function render() {
   if (!A.img) { bar.append(el('div', { class: 'dempty' }, 'Open a photo to start editing')); hideSheet(); return; }
   if (dk.sub && dk.tab === 'masks' && !getMask(dk.sub)) { dk.sub = null; dk.item = null; }
   if (dk.sub && dk.tab === 'layers' && !A.S.layers.some((L) => L.id === dk.sub)) { dk.sub = null; dk.item = null; }
-  const items = dk.tab ? itemsFor(dk.tab) : null;
+  const items = dk.tab ? withReset(itemsFor(dk.tab)) : null;
   const item = dk.item && items ? items.find((i) => i.id === dk.item) : null;
   if (dk.item && !item) dk.item = null;
   const pins = el('div', { class: 'dpins' });
   if (dk.tab) {
     const t = DOCK_TABS.find((x) => x[0] === dk.tab);
-    pins.append(el('button', { class: 'dpin', onclick: () => { dk.tab = null; dk.sub = null; dk.item = null; syncTab(); render(); } }, icon(t[1], 22), el('span', {}, t[2])));
+    const pb = el('button', { class: 'dpin', onclick: () => { if (pb._long) { pb._long = false; return; } dk.tab = null; dk.sub = null; dk.item = null; syncTab(); render(); } }, icon(t[1], 22), el('span', {}, t[2]));
+    let lt = 0;
+    pb.addEventListener('pointerdown', () => { pb._long = false; lt = setTimeout(() => { pb._long = true; P.resetGroup(dk.tab); }, 650); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) pb.addEventListener(ev, () => clearTimeout(lt));
+    pb.addEventListener('contextmenu', (e) => e.preventDefault());
+    pins.append(pb);
   }
   if (dk.sub) {
     const it = (dk.tab === 'masks' ? A.S.masks.map((m) => ({ sub: m.id, label: m.name.replace(/^Mask \d+ · /, ''), color: m.color })) : A.S.layers.map((L) => ({ sub: L.id, label: L.name, thumb: A.layerImg[L.id]?.preview }))).find((x) => x.sub === dk.sub);

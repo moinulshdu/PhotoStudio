@@ -12,6 +12,7 @@ import { drawMarkup, preloadImages } from './markup.js';
 import { drawLayers, layerBlob, layerFromBlob } from './layers.js';
 
 const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const isMobile = () => isIOS() || /Android/i.test(navigator.userAgent);
 const baseName = () => (A.img?.name || 'photo').replace(/\.[^.]+$/, '');
 const safeName = (s) => s.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'photo';
 
@@ -19,7 +20,7 @@ const safeName = (s) => s.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'photo';
 export async function saveBlob(blob, name, { handle } = {}) {
   if (handle) { const w = await handle.createWritable(); await w.write(blob); await w.close(); toast('Saved ' + name); return true; }
   const file = new File([blob], name, { type: blob.type });
-  if (isIOS() && navigator.canShare && navigator.canShare({ files: [file] })) {
+  if (isMobile() && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
   }
   const a = el('a', { href: URL.createObjectURL(blob), download: name });
@@ -67,7 +68,12 @@ export function exportDialog() {
     sliderRow({ label: 'Opacity', min: 10, max: 100, step: 1, def: 70 }, () => o.wmOpacity, (v) => { o.wmOpacity = v; save(); }));
   const sc = A.S.science.scale;
   const go = button('Export', () => run(), 'primary wide');
+  const quick = isMobile() ? el('div', { class: 'quicksave' },
+    button(isIOS() ? 'Save to Photos' : 'Save to Gallery', () => run('jpeg'), 'primary wide big'),
+    el('div', { class: 'small muted center' }, `JPEG · ${o.size === 'full' ? 'full size' : 'size below'} · then tap “${isIOS() ? 'Save Image' : 'your gallery app'}”`),
+    el('div', { class: 'small muted center' }, 'or choose options below')) : null;
   const body = el('div', { class: 'form' },
+    quick,
     el('label', { class: 'field' }, el('span', {}, 'File name'), nameIn),
     el('div', { class: 'sub' }, 'Format'),
     segmented([['jpeg', 'JPEG'], ['tiff16', 'TIFF 16-bit'], ['png', 'PNG']], () => o.format, (v) => { o.format = v; save(); upd(); }),
@@ -85,11 +91,11 @@ export function exportDialog() {
     el('div', { class: 'row-end' }, go));
   const d = modal('Export', body);
   upd();
-  async function run() {
+  async function run(force) {
     const name = safeName(nameIn.value || baseName());
     const ext = { jpeg: 'jpg', tiff16: 'tif', png: 'png' }[o.format];
     const type = { jpeg: 'image/jpeg', tiff16: 'image/tiff', png: 'image/png' }[o.format];
-    let fmt = o.format;
+    let fmt = force || o.format;
     const [w, h] = outputSize(G, longEdge());
     if (fmt === 'png' && w * h > 16.7e6 && isIOS()) { toast('Too large for PNG on iPhone. Exporting as JPEG.'); fmt = 'jpeg'; }
     let handle = null;
@@ -99,7 +105,7 @@ export function exportDialog() {
       const res = await renderExport({ ...o, format: fmt }, longEdge());
       const fname = `${name}.${res.ext}`;
       if (handle) await saveBlob(res.blob, fname, { handle });
-      else await offerSave(res.blob, fname);
+      else await offerSave(res.blob, fname, fmt);
       if (o.report) await saveBlob(new Blob([editReport(res)], { type: 'text/plain' }), `${name}-edit-report.txt`);
     } catch (e) { busy(false); console.error(e); toast('Export failed: ' + e.message, 7000); }
   }
@@ -123,13 +129,19 @@ async function renderExport(o, longEdge) {
   requestRender();
   return res;
 }
-function offerSave(blob, name) {
+// The share sheet must open from a tap, so after the (slow) export we ask for one more tap.
+function offerSave(blob, name, fmt = 'jpeg') {
   return new Promise((resolve) => {
     const mb = (blob.size / 1e6).toFixed(1);
+    const photos = fmt === 'jpeg' || fmt === 'png';
+    const label = isIOS() ? (photos ? 'Save to Photos' : 'Save to Files') : isMobile() ? (photos ? 'Save to Gallery / Share' : 'Save / Share') : 'Save';
+    const tip = isIOS() ? (photos ? 'Next, tap “Save Image” — it goes into the Photos app (filed under the date the photo was taken). “Save to Files” is there too.'
+      : 'Next, tap “Save to Files”. (16-bit TIFF is best kept in Files; Photos may not keep the full 16-bit data.)')
+      : isMobile() ? 'Choose your gallery or Photos app, or Files.' : null;
     const m = modal('Export ready', el('div', { class: 'form' },
       el('p', {}, `${name} · ${mb} MB`),
-      isIOS() ? hint('Tap Save / Share, then choose “Save Image” (Photos) or “Save to Files”.') : null,
-      el('div', { class: 'row-end' }, button('Save / Share', async () => { await saveBlob(blob, name); m.close(); resolve(); }, 'primary wide'))), { onClose: resolve });
+      tip ? hint(tip) : null,
+      el('div', { class: 'row-end' }, button(label, async () => { await saveBlob(blob, name); m.close(); resolve(); }, 'primary wide big'))), { onClose: resolve });
   });
 }
 function watermarkOverlay(W, H, o) {

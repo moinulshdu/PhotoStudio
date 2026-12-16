@@ -3,6 +3,8 @@ import { computeGeometry } from './geometry.js';
 import { defaultMaskAdj } from './settings.js';
 
 export const FILTER_IDS = 10;
+// Slider response: gentle near zero, about 2x stronger at ±100 (v in slider units, returns a fraction).
+export const boost = (v) => { const x = (v || 0) / 100; return x * (1 + x * x); };
 const STRETCH_MODE = { none: 0, levels: 0, arcsinh: 1, ghs: 2 };
 
 // Effective light/color values: user + auto (+ brilliance mix-in)
@@ -30,17 +32,17 @@ export function buildUniforms(s, ctx, opts = {}) {
   const u = [];
   const f = (n, v) => u.push([n, '1f', v]);
   const { L, C } = effectiveLight(s);
-  const b = L.brilliance / 100;
-  const contrast = L.contrast / 100 + 0.12 * b;
-  const highlights = L.highlights / 100 - 0.45 * b;
-  const shadows = L.shadows / 100 + 0.5 * b;
+  const b = boost(L.brilliance);
+  const contrast = boost(L.contrast) + 0.12 * b;
+  const highlights = boost(L.highlights) - 0.45 * b;
+  const shadows = boost(L.shadows) + 0.5 * b;
   const P0 = [L.exposure, contrast, highlights, shadows];
-  const P1 = [L.whites / 100, L.blacks / 100, C.temp / 100, C.tint / 100];
-  const P2 = [C.saturation / 100, s.effects.clarity / 100, s.effects.dehaze / 100, s.effects.texture / 100];
-  const P3 = [s.detail.sharpness / 100, s.detail.noise / 100, C.vibrance / 100, s.effects.definition / 100];
+  const P1 = [boost(L.whites), boost(L.blacks), boost(C.temp), boost(C.tint)];
+  const P2 = [boost(C.saturation), boost(s.effects.clarity), boost(s.effects.dehaze), boost(s.effects.texture)];
+  const P3 = [s.detail.sharpness / 100, s.detail.noise / 100, boost(C.vibrance), boost(s.effects.definition)];
   u.push(['uP0', '4f', P0], ['uP1', '4f', P1], ['uP2', '4f', P2], ['uP3', '4f', P3]);
-  f('uBrightness', L.brightness / 100 + 0.1 * b);
-  f('uBlackPoint', L.blackPoint / 100);
+  f('uBrightness', boost(L.brightness) + 0.1 * b);
+  f('uBlackPoint', boost(L.blackPoint));
   const encoding = s.encoding || ctx.encoding;
   f('uSrcSRGB', encoding === 'srgb' ? 1 : 0);
   f('uIsRaw', ctx.kind === 'raw' ? 1 : 0);
@@ -76,7 +78,7 @@ export function buildUniforms(s, ctx, opts = {}) {
   f('uColorNoise', s.detail.colorNoise / 100);
   f('uAirlight', 0.92);
   // effects
-  u.push(['uVig', '2f', [s.effects.vignette / 100, s.effects.vigMid / 100]]);
+  u.push(['uVig', '2f', [Math.max(-1, Math.min(1, boost(s.effects.vignette) * 0.75 + s.effects.vignette / 400)), s.effects.vigMid / 100]]);
   u.push(['uGrain', '2f', [s.effects.grain / 100, Math.max(1, s.effects.grainSize / 25)]]);
   // HSL
   const hsl = new Float32Array(24); let hslOn = 0;
@@ -108,9 +110,9 @@ export function buildUniforms(s, ctx, opts = {}) {
       if (m.slot == null || !m.on) continue;
       const a = { ...defaultMaskAdj(), ...m.adj };
       const o = m.slot * 16;
-      const vals = [a.exposure, a.contrast / 100, a.highlights / 100, a.shadows / 100,
-        a.whites / 100, a.blacks / 100, a.temp / 100, a.tint / 100,
-        a.saturation / 100, a.clarity / 100, a.dehaze / 100, a.texture / 100,
+      const vals = [a.exposure, boost(a.contrast), boost(a.highlights), boost(a.shadows),
+        boost(a.whites), boost(a.blacks), boost(a.temp), boost(a.tint),
+        boost(a.saturation), boost(a.clarity), boost(a.dehaze), boost(a.texture),
         a.sharpness / 100, a.noise / 100, 0, 0];
       madj.set(vals, o);
       mstar[m.slot] = m.star || 0;

@@ -108,6 +108,8 @@ export function displaySettings() {
     s = d;
   }
   if (A.tab === 'crop') s = { ...s, geometry: { ...s.geometry, crop: { x: 0, y: 0, w: 1, h: 1 } } };
+  // particle analysis works on the full, un-rotated image
+  if (A.tab === 'particles') { const d = defaultSettings(); s = { ...s, geometry: d.geometry, lens: { ...s.lens, distortion: 0 } }; }
   return s;
 }
 

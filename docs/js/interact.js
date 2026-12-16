@@ -8,6 +8,7 @@ import { buildUniforms } from './params.js';
 import { toast, ask } from './ui.js';
 import { markupDown, drawMarkupOverlay } from './markup.js';
 import { layersDown, drawLayersOverlay } from './layers.js';
+import { particlesDown, particlesTap, drawParticlesOverlay } from './particles.js';
 
 let ov, octx;
 const P = new Map();
@@ -100,7 +101,7 @@ function up(e) {
         const m = viewMetrics();
         if (Math.abs(m.scale - m.fit) / m.fit < 0.05) { const target = 1 / (window.devicePixelRatio || 1) / m.G.rotS[2]; zoomAt(e.clientX, e.clientY, Math.max(target, m.fit * 2) / m.scale); }
         else setZoom('fit');
-      } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+      } else { lastTap = { t: now, x: e.clientX, y: e.clientY }; if (A.tab === 'particles') particlesTap(e); }
     }
     requestRender();
   }
@@ -121,6 +122,7 @@ function toolDown(e) {
     if (c?.type === 'linear') return linearDown(e, c);
     if (c?.type === 'radial') return radialDown(e, c);
   }
+  if (A.tab === 'particles') return particlesDown(e);
   if (A.tool === 'inspect') return { up: (ev, tap) => { if (tap) inspect(ev); } };
   if (A.tool === 'calibrate' || A.tool === 'measure') return lineDown(e);
   return null;
@@ -424,6 +426,7 @@ export function drawOverlay() {
   if (!A.img || !A.engine.src) return;
   const m = viewMetrics();
   const imgRect = { x: m.offX, y: m.offY, w: m.G.outW * m.scale, h: m.G.outH * m.scale };
+  if (A.tab === 'particles') { if (!A.compare) drawParticlesOverlay(g, m); return; }
   if (A.tab !== 'crop' && !A.compare) { drawLayersOverlay(g, m); drawMarkupOverlay(g, m); }
   if (A.tab === 'crop') drawCrop(g, m);
   if (A.grid !== 'none' && A.tab !== 'crop') drawGrid(g, imgRect, A.grid === 'thirds' ? 3 : 6);

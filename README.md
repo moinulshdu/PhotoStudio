@@ -15,16 +15,19 @@ A focused photo editor for post-processing camera photos: **astrophotography**, 
 - **Masks**: AI Subject, Brush (paint/erase), Linear, Radial, Color range, Luminance range, Stars only, Background only; combine with Add / Subtract / Intersect.
 - **Astro**: GIMP-style Levels per channel, auto-stretch, arcsinh and generalized hyperbolic stretch, gradient removal, background neutralization, SCNR green removal, star reduction, hot pixel removal.
 - **Science**: pixel inspector, channel view, false-color maps, scale bar and measuring, grid, integrity summary, edit report.
+- **Particles (TEM/STEM/SEM)**: ImageJ-style particle analysis: scale from file metadata or the scale bar, background subtraction, ImageJ auto-threshold and local threshold methods, watershed, shape-based size (sphere, cube, tetrahedron, octahedron, rod, hexagonal plate), hand corrections, saveable/shareable analysis presets, results table with ImageJ's columns, size histogram with Gaussian/log-normal fits, multi-image dataset, CSV export, FFT d-spacing and line profiles for HRTEM.
 - **Markup**: pen, marker, lines, arrows, shapes, speech bubbles, text, and signatures (draw, type or upload).
 - **Layers**: put another image on top; move, resize, rotate, set opacity, crop it to a shape or a hand-drawn outline, and edit it separately.
 - **Phone layout like iPhone Photos**: one bottom bar with pinned tools, round value dials and a ruler slider.
-- **Favorites** tab, red **Night mode**, histogram and clipping warnings.
-- **Export**: JPEG, 16-bit TIFF, PNG; resize; keep or remove camera data and GPS; watermark; burned-in scale bar.
+- **Favorites** tab, red **Night mode**, movable histogram, clipping warnings, and a Reset button for every tool group.
+- **Export**: JPEG, 16-bit TIFF, PNG; resize; keep or remove camera data and GPS; watermark; burned-in scale bar; one-tap **Save to Photos** on iPhone.
 - **Private**: everything runs on your device. Photos are never uploaded.
 
 | Curves & Levels | Auto & Filters | Phone |
 |---|---|---|
 | ![](docs/screenshots/curves-levels.jpg) | ![](docs/screenshots/auto-filters.jpg) | ![](docs/screenshots/phone.jpg) |
+
+![Particle analysis of a TEM image](docs/screenshots/particles.jpg)
 
 ## Install on a computer (Windows, macOS, Linux)
 

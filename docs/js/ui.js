@@ -69,6 +69,16 @@ export const ICONS = {
   grade: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.5" r="2"/><circle cx="8" cy="15" r="2"/><circle cx="16" cy="15" r="2"/>',
   clone: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   pick: '<path d="M14 4l6 6-2 2-6-6zM12 8l-8 8v4h4l8-8"/>',
+  particles: '<circle cx="7" cy="8" r="3"/><circle cx="16" cy="7" r="2.2"/><circle cx="15" cy="16" r="3.5"/><circle cx="6.5" cy="17" r="1.8"/>',
+  ruler: '<rect x="2" y="8" width="20" height="8" rx="1.5"/><path d="M6 8v3M10 8v4M14 8v3M18 8v4"/>',
+  prep: '<path d="M4 20l7-7M13 4l1.2 2.8L17 8l-2.8 1.2L13 12l-1.2-2.8L9 8l2.8-1.2zM19 13l.7 1.6 1.6.7-1.6.7L19 18l-.7-1.6-1.6-.7 1.6-.7z"/>',
+  threshold: '<path d="M3 20h18"/><path d="M4 20c2-12 4-14 6-6s3 6 4 2 2-9 3-9 2 9 3 13"/><path d="M13 3v17" stroke-dasharray="2 2"/>',
+  cleanup: '<circle cx="9" cy="12" r="5"/><circle cx="16" cy="12" r="4"/><path d="M12.5 5v14" stroke-dasharray="2 2"/>',
+  cut: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5L20 18M8.5 15.5L20 6"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16"/>',
+  dataset: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  fft: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="7.5" cy="9" r="1"/><circle cx="16.5" cy="15" r="1"/><circle cx="15" cy="7.5" r="1"/><circle cx="9" cy="16.5" r="1"/>',
+  profile: '<path d="M3 20h18"/><path d="M3 14c2-6 3-6 4.5 0s3 6 4.5 0 3-6 4.5 0 3 6 4.5 0"/>',
 };
 export function icon(name, size = 20) {
   return el('span', { class: 'ic', html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` });

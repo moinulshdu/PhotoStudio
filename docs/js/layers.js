@@ -5,6 +5,7 @@ import { el, section, button, sliderRow, segmented, toggle, hint, toast, busy } 
 import { uid } from './panels.js';
 import { openFile } from './loader.js';
 import { halfTable } from './half.js';
+import { boost } from './params.js';
 
 export const LAYER_ADJ = [['exposure', 'Exposure', -3, 3, 0.01], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'],
   ['saturation', 'Saturation'], ['temp', 'Warmth'], ['tint', 'Tint']];
@@ -97,9 +98,9 @@ export function processed(L, full) {
   const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
   const g = c.getContext('2d'); g.drawImage(src, 0, 0);
   const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
-  const a = L.adj, ev = Math.pow(2, a.exposure || 0), ct = Math.pow(2, (a.contrast || 0) / 100 * 1.1);
-  const sh = (a.shadows || 0) / 100, hi = (a.highlights || 0) / 100, sat = 1 + (a.saturation || 0) / 100;
-  const wr = Math.pow(2, (a.temp || 0) / 100 * 0.5), wb = Math.pow(2, -(a.temp || 0) / 100 * 0.5), tg = Math.pow(2, -(a.tint || 0) / 100 * 0.35);
+  const a = L.adj, ev = Math.pow(2, a.exposure || 0), ct = Math.pow(2, boost(a.contrast) * 1.1);
+  const sh = boost(a.shadows), hi = boost(a.highlights), sat = Math.max(0, 1 + boost(a.saturation));
+  const wr = Math.pow(2, boost(a.temp) * 0.5), wb = Math.pow(2, -boost(a.temp) * 0.5), tg = Math.pow(2, -boost(a.tint) * 0.35);
   const lin = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   const enc = (v) => { v = Math.max(0, v); return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
   const lut = new Float32Array(256);
