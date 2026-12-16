@@ -1,5 +1,5 @@
 // Photo Studio service worker: offline use + cross-origin isolation (needed for RAW decoding).
-const VERSION = 'ps-1.2.0';
+const VERSION = 'ps-1.2.1';
 const ASSETS = [
   './',
   './css/app.css',

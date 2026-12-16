@@ -1,5 +1,5 @@
 // Edit settings: defaults, slider definitions, filters and built-in presets.
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 
 const lv = () => ({ lo: 0, hi: 1, gamma: 1, olo: 0, ohi: 1 });
 const curve = () => [[0, 0], [1, 1]];
